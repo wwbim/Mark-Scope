@@ -22,3 +22,7 @@ desktop.ini
 
 # Temporary logs & test artifacts
 *.log
+
+# Local-only changelog & audit records (not published to GitHub)
+Project/CHANGELOG.md
+docs/audit/

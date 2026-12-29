@@ -9,53 +9,64 @@
 
 **Mark Scope** 是与 **BIM Scope** 秉承相同技术哲学的姊妹工程——专注于打造一个**零服务端依赖 (Zero-Server)、100% 纯客户端、单文件自包含 (Standalone Single HTML)** 的现代化 Markdown 编辑与阅读环境。
 
-双击单个 `MarkScope.html` 文件，即可在任意现代浏览器中离线启动运行，不发起任何外部网络请求，保障极致的工程文档隐私与便携性。
+双击单个 `MarkScope.html` 文件即可在现代浏览器中离线启动；内置严格零外联 CSP（`connect-src 'none'`、`img-src 'self' data: blob:`），保护文档隐私。
 
-- **技术底座**：基于开源强大的 **[Vditor](https://github.com/vanessa219/vditor)**（MIT License）。
-- **核心定位**：所见即所得 (WYSIWYG) 完全版编辑器 + 沉浸式即时渲染 (Typora 风格) + 纯净阅读视图。
-- **目标产物**：`Deliverables/MarkScope.html`（独立单文件，无需任何外置文件夹）。
-
----
-
-## 🌟 核心特性规划 / Key Features
-
-1. **三模编辑 + 沉浸阅读**：
-   - **所见即所得 (WYSIWYG)**：富文本般平滑直观。
-   - **即时渲染 (Instant Rendering)**：Typora 式行内实时排版，输入 `#` 即变标题。
-   - **分屏预览 (Split View)**：传统双栏对照编辑。
-   - **纯净阅读模式 (Reader Mode)**：一键隐去全部编辑工具栏，极简优雅阅读文档。
-2. **离线文件交互 (File I/O)**：
-   - 拖拽本地 `.md` 文件直接打开解析。
-   - 顶部工具栏支持【打开本地文件】与【保存 / 另存为 .md】（支持 `Ctrl+S` 快捷键保存）。
-   - 【导出为独立 HTML】与【导出为 PDF】（打印排版优化）。
-   - 本地 `localStorage` 编辑草稿自动防丢失保存。
-3. **专业级视觉与工程交互**：
-   - 现代暗黑工程主题 (Dark Theme) 与 明亮阅读主题 (Light Theme) 一键切换。
-   - 可折叠侧边文档大纲树 (Outline ToC)。
-   - 底部状态栏实时呈现字符数、单词数、行数与阅读耗时预估。
+- **技术底座**：Vditor `3.11.3`（MIT）+ Lute（Apache-2.0）+ Highlight.js `11.7.0`（BSD-3-Clause）+ KaTeX `0.16.9`（MIT）+ Mermaid `11.16.1`（MIT），完整许可与修改说明见根目录 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
+- **目标产物**：`Deliverables/MarkScope.html`（及 `.sha256` 校验和与 `Deliverables/index.html` 镜像）。
 
 ---
 
-## 🤖 AI 开发助手接力指引 / For AI Assistant Relay
+## 🌟 当前已实现核心特性 / Key Features
 
-如果您是正在接手此项目开发的 AI 助手，请直接查阅：
-👉 **[`Project/AI_INSTRUCTIONS.md`](./Project/AI_INSTRUCTIONS.md)**
+1. **三模编辑 + 沉浸阅读**：即时渲染（IR，默认）、所见即所得（WYSIWYG）、分屏预览（SV）及 880px 对称居中纯净阅读模式（`Esc` 退出）。
+2. **安全离线文件交互 (File I/O)**：拖拽 `.md` 打开、File System Access API 原地覆写保存（不支持的浏览器自动降级为下载并提示）、草稿防丢与崩溃恢复、净化且带无脚本 CSP 的独立 HTML 导出及白底多页 PDF 打印。
+3. **Fluent 2 视觉与无障碍体系**：Dark/Light 双主题对称磨砂（解耦 `::before` Acrylic）、WCAG 2.1 AA 对比度达标、全局 `:focus-visible` 焦点环、共享 Tooltip、两级响应式断点与 `prefers-reduced-motion` 支持。
+4. **右侧悬浮大纲与精简 HUD**：双级微缩横线导航、6 级标题筛选滑块、Outline/Stats 双标签面板；底部状态栏显示存盘状态、编码、模式及可点击的「关于与诊断」版本号按钮。
 
-该文档记录了完整的技术方案、Vditor 动态依赖离线单文件化的攻坚策略、构建管线设计与起步任务清单。
+---
+
+## 🛠️ 构建与测试 / Build & Verification
+
+```bash
+# 安装测试脚本依赖（仅无头浏览器回归需要）
+python -m pip install -r Project/requirements-dev.txt
+
+# 构建单文件产物、同步 SW CACHE_NAME 并生成 .sha256
+python Project/build_mark_scope.py
+
+# 运行回归测试（自动探测本地 Edge/Chrome 与空闲端口）
+python Project/test_deliverable.py
+python Project/test_table_features.py
+python Project/test_pwa.py
+python Project/test_drag_drop.py
+python Project/test_floating_outline.py
+python Project/test_floating_toolbar_reader.py
+python Project/test_changelog_table.py
+python Project/test_tooltip_downward.py
+```
 
 ---
 
 ## 📂 目录结构 / Directory Structure
 
 ```
-Mark Scope/
-├── Project/                 # 源码与单文件打包编译工程
-│   ├── src/                 # 外壳 UI、文件交互与控制器
-│   ├── libs/                # Vditor 核心离线依赖包
-│   ├── build_mark_scope.py  # 单文件生成管线
-│   ├── README.md            # 工程说明
-│   └── AI_INSTRUCTIONS.md   # AI 开发接力详尽指示档案
-└── Deliverables/            # 最终发布目录
-    ├── MarkScope.html       # 100% 离线自包含单文件（用户直接使用）
-    └── index.html           # 镜像入口
+Project/
+├── VERSION                      # 单一版本号源文件
+├── requirements-dev.txt         # 测试脚本依赖（websockets）
+├── src/
+│   ├── index.html               # 单文件模板、严格 CSP 与占位符
+│   ├── styles.css               # Fluent 2 语义 Token 与响应式样式表
+│   ├── app.js                   # 主协调器、离线 Vditor 配置、Mermaid 严格模式与诊断浮层
+│   ├── draft_manager.js         # 精确脏检查、防丢快照与崩溃恢复
+│   ├── file_io.js               # 文件读写、拖拽过滤、净化导出 HTML/PDF
+│   ├── outline.js               # 右侧悬浮双级大纲与捕获阶段滚动同步
+│   ├── statusbar.js             # 底栏状态与 Stats 标签统计
+│   └── table_manager.js         # 智能表格平衡、拖拽调宽与单表全宽
+├── libs/vditor/                 # 离线内联第三方发行包
+├── build_mark_scope.py          # 单文件编译器与 PWA 路径校验
+├── download_vditor.py           # 安全依赖拉取脚本（SHA-256 + Tar-Slip 防护）
+├── publish_release.py           # 参数化发布脚本（支持 --dry-run）
+├── test_common.py               # 跨平台无头浏览器 CDP 共享夹具
+├── test_*.py                    # 自动化回归测试
+└── AI_INSTRUCTIONS.md           # 历史立项档案与最新架构速查
 ```

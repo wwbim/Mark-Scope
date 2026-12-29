@@ -2,7 +2,8 @@
   "name": "Mark Scope - 离线 Markdown 编辑与阅读器",
   "short_name": "Mark Scope",
   "description": "100% 离线单文件 Markdown 所见即所得编辑器与阅读器 / 100% Offline Standalone Markdown WYSIWYG Editor & Reader",
-  "start_url": "./index.html",
+  "id": "./MarkScope.html",
+  "start_url": "./MarkScope.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0f172a",
@@ -30,7 +31,7 @@
   ],
   "file_handlers": [
     {
-      "action": "./Deliverables/MarkScope.html",
+      "action": "./MarkScope.html",
       "name": "Markdown Document",
       "accept": {
         "text/markdown": [".md", ".markdown", ".mdown", ".mkd"]

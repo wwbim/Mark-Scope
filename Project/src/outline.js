@@ -78,6 +78,7 @@ class OutlineManager {
 
     if (pinBtn) {
       pinBtn.classList.toggle('pinned', this.isPinned);
+      pinBtn.setAttribute('aria-pressed', this.isPinned ? 'true' : 'false');
     }
 
     if (this.isPinned) {
@@ -113,13 +114,25 @@ class OutlineManager {
     const statsView = document.getElementById('view-tab-stats');
 
     if (tabName === 'outline') {
-      if (outlineTabBtn) outlineTabBtn.classList.add('active');
-      if (statsTabBtn) statsTabBtn.classList.remove('active');
+      if (outlineTabBtn) {
+        outlineTabBtn.classList.add('active');
+        outlineTabBtn.setAttribute('aria-selected', 'true');
+      }
+      if (statsTabBtn) {
+        statsTabBtn.classList.remove('active');
+        statsTabBtn.setAttribute('aria-selected', 'false');
+      }
       if (outlineView) outlineView.classList.add('active');
       if (statsView) statsView.classList.remove('active');
     } else {
-      if (statsTabBtn) statsTabBtn.classList.add('active');
-      if (outlineTabBtn) outlineTabBtn.classList.remove('active');
+      if (statsTabBtn) {
+        statsTabBtn.classList.add('active');
+        statsTabBtn.setAttribute('aria-selected', 'true');
+      }
+      if (outlineTabBtn) {
+        outlineTabBtn.classList.remove('active');
+        outlineTabBtn.setAttribute('aria-selected', 'false');
+      }
       if (statsView) statsView.classList.add('active');
       if (outlineView) outlineView.classList.remove('active');
       if (this.app.statusbar) {
@@ -157,14 +170,16 @@ class OutlineManager {
     const fill = document.getElementById('level-track-fill');
 
     dots.forEach((dot) => {
-      const dotLevel = parseInt(dot.getAttribute('data-level'));
-      dot.classList.toggle('active', dotLevel <= level);
+      const dotLevel = parseInt(dot.getAttribute('data-level'), 10);
+      const isActive = dotLevel <= level;
+      dot.classList.toggle('active', isActive);
+      dot.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
 
     if (fill) {
-      // Calculate percentage width: level 1 = 0%, level 6 = 100%
-      const pct = ((level - 1) / 5) * 100;
-      fill.style.width = `${pct}%`;
+      // GPU-friendly scaleX transition (0.0 at H1 .. 1.0 at H6)
+      const scale = Math.max(0, Math.min(1, (level - 1) / 5));
+      fill.style.setProperty('--level-scale', String(scale));
     }
   }
 
@@ -187,29 +202,60 @@ class OutlineManager {
     }, 250);
   }
 
-  // Extract H1~H6 Markdown headings
+  // Extract H1~H6 Markdown headings (supports ```, ~~~, and 4+ char fences)
+  cleanHeadingText(raw) {
+    return raw
+      .trim()
+      .replace(/\s+#+\s*$/, '')       // strip optional closing ATX hashes
+      .replace(/`([^`]*)`/g, '$1')    // strip inline code ticks
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .replace(/~~([^~]+)~~/g, '$1')
+      .replace(/(^|\s)__([^_]+)__(?=\s|$)/g, '$1$2')
+      .replace(/(^|\s)_([^_]+)_(?=\s|$)/g, '$1$2')
+      .trim();
+  }
+
+  normalizeForMatch(text) {
+    return String(text || '')
+      .replace(/^\s*#{1,6}\s+/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   extractAndRenderHeadings(content) {
-    const lines = content.split('\n');
+    const lines = String(content || '').split(/\r?\n/);
     const headings = [];
-    let inCodeBlock = false;
+    let fenceChar = '';
+    let fenceLen = 0;
 
     lines.forEach((line, index) => {
-      const trimmed = line.trim();
-      if (trimmed.startsWith('```')) {
-        inCodeBlock = !inCodeBlock;
+      const trimmed = line.trimStart();
+      const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/);
+      if (fenceMatch) {
+        const marker = fenceMatch[1];
+        if (!fenceChar) {
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+        } else if (marker[0] === fenceChar && marker.length >= fenceLen && trimmed.slice(marker.length).trim() === '') {
+          fenceChar = '';
+          fenceLen = 0;
+        }
         return;
       }
-      if (inCodeBlock) return;
+      if (fenceChar) return;
 
       const match = line.match(/^(#{1,6})\s+(.+)$/);
       if (match) {
         const level = match[1].length;
-        const text = match[2].trim().replace(/[#*`_~]/g, '');
-        headings.push({
-          level,
-          text,
-          line: index + 1
-        });
+        const text = this.cleanHeadingText(match[2]);
+        if (text) {
+          headings.push({
+            level,
+            text,
+            line: index + 1
+          });
+        }
       }
     });
 
@@ -236,29 +282,38 @@ class OutlineManager {
     const container = document.getElementById('ms-outline-dashes');
     if (!container) return;
 
+    container.textContent = '';
+
     if (this.dashHeadings.length === 0) {
-      container.innerHTML = '<div class="ms-dash level-top" title="暂无标题"></div>';
+      const emptyDash = document.createElement('div');
+      emptyDash.className = 'ms-dash level-top';
+      emptyDash.setAttribute('data-tooltip', '暂无标题');
+      emptyDash.setAttribute('aria-label', '暂无标题');
+      container.appendChild(emptyDash);
       return;
     }
 
-    let html = '';
     this.dashHeadings.forEach((h, idx) => {
       const isActive = (idx === this.activeDashIndex);
-      html += `<div class="ms-dash ${h.dashClass} ${isActive ? 'active' : ''}" data-dash-index="${idx}" title="H${h.level} ${h.text}"></div>`;
-    });
-
-    container.innerHTML = html;
-
-    const dashes = container.querySelectorAll('.ms-dash');
-    dashes.forEach((dash) => {
-      dash.addEventListener('click', (e) => {
+      const dash = document.createElement('div');
+      dash.className = `ms-dash ${h.dashClass}${isActive ? ' active' : ''}`;
+      dash.dataset.dashIndex = String(idx);
+      dash.setAttribute('data-tooltip', `H${h.level} ${h.text}`);
+      dash.setAttribute('aria-label', `跳转到 H${h.level} ${h.text}`);
+      dash.setAttribute('role', 'button');
+      dash.setAttribute('tabindex', '0');
+      const activateDash = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const idx = parseInt(dash.getAttribute('data-dash-index'));
         if (this.dashHeadings[idx]) {
           this.scrollToHeading(this.dashHeadings[idx]);
         }
+      };
+      dash.addEventListener('click', activateDash);
+      dash.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') activateDash(e);
       });
+      container.appendChild(dash);
     });
   }
 
@@ -267,62 +322,63 @@ class OutlineManager {
     const listContainer = document.getElementById('float-outline-list');
     if (!listContainer) return;
 
+    listContainer.textContent = '';
+
     if (this.headings.length === 0) {
-      listContainer.innerHTML = '<div class="float-outline-empty">暂无文档标题<br><small style="color:#71717a">输入 # 标题 即可生成大纲</small></div>';
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'float-outline-empty';
+      emptyEl.appendChild(document.createTextNode('暂无文档标题'));
+      emptyEl.appendChild(document.createElement('br'));
+      const hint = document.createElement('small');
+      hint.className = 'float-outline-empty-hint';
+      hint.textContent = '输入 # 标题 即可生成大纲';
+      emptyEl.appendChild(hint);
+      listContainer.appendChild(emptyEl);
       return;
     }
 
-    let html = '';
     this.headings.forEach((h, idx) => {
       const isVisible = h.level <= this.maxHeadingLevel;
-      html += `
-        <div class="float-outline-item level-${h.level} ${idx === this.activeHeadingIndex ? 'active' : ''}"
-             data-index="${idx}"
-             data-level="${h.level}"
-             style="display: ${isVisible ? 'flex' : 'none'}"
-             title="${h.text}">
-          <span class="outline-title-text">${h.text}</span>
-        </div>
-      `;
-    });
+      const item = document.createElement('div');
+      item.className = `float-outline-item level-${h.level}${idx === this.activeHeadingIndex ? ' active' : ''}`;
+      item.dataset.index = String(idx);
+      item.dataset.level = String(h.level);
+      item.style.display = isVisible ? 'flex' : 'none';
+      item.setAttribute('data-tooltip', h.text);
+      item.setAttribute('role', 'button');
+      item.setAttribute('tabindex', '0');
 
-    listContainer.innerHTML = html;
+      const textSpan = document.createElement('span');
+      textSpan.className = 'outline-title-text';
+      textSpan.textContent = h.text;
+      item.appendChild(textSpan);
 
-    const items = listContainer.querySelectorAll('.float-outline-item');
-    items.forEach((item) => {
-      item.addEventListener('click', (e) => {
+      const activateItem = (e) => {
         e.preventDefault();
-        const idx = parseInt(item.getAttribute('data-index'));
         if (this.headings[idx]) {
           this.scrollToHeading(this.headings[idx]);
         }
+      };
+      item.addEventListener('click', activateItem);
+      item.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') activateItem(e);
       });
+
+      listContainer.appendChild(item);
     });
   }
 
-  // Requirement 4: Robust, Multi-container Scroll Listener
+  // Capture-phase scroll delegation survives Vditor destroy/re-init across mode switches
   bindScrollListener() {
+    if (this._scrollBound) return;
+    this._scrollBound = true;
+
     const onScroll = () => {
       this.updateActiveHeadingOnScroll();
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
-    document.addEventListener('scroll', onScroll, { passive: true });
-
-    // Continuously monitor and attach to Vditor's inner scrollable containers
-    const attachVditorScrollers = () => {
-      const scrollers = document.querySelectorAll(
-        '.vditor-content, .vditor-ir, .vditor-reset, .vditor-wysiwyg, .vditor-sv, .editor-viewport'
-      );
-      scrollers.forEach((el) => {
-        if (!el.__ms_scroll_attached) {
-          el.__ms_scroll_attached = true;
-          el.addEventListener('scroll', onScroll, { passive: true });
-        }
-      });
-    };
-
-    [50, 150, 400, 1000].forEach((delay) => setTimeout(attachVditorScrollers, delay));
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
   }
 
   // Calculate active heading & single-dash highlight based on current viewport
@@ -378,19 +434,30 @@ class OutlineManager {
     }
   }
 
-  // Smooth scroll to target heading
+  // Smooth scroll to target heading (exact normalized match first, then index fallback)
   scrollToHeading(heading) {
     const container = document.getElementById('vditor-container');
     if (!container) return;
 
-    const domHeadings = container.querySelectorAll(`h${heading.level}`);
-    let targetEl = null;
+    const allDomHeadings = Array.from(container.querySelectorAll(`h${heading.level}`));
+    const wanted = this.normalizeForMatch(heading.text);
 
-    for (let el of domHeadings) {
-      if (el.textContent.includes(heading.text) || heading.text.includes(el.textContent.trim())) {
-        targetEl = el;
-        break;
+    // 1. Exact normalized text match
+    let targetEl = allDomHeadings.find(el => this.normalizeForMatch(el.textContent) === wanted) || null;
+
+    // 2. Fallback: same-level ordinal match
+    if (!targetEl) {
+      const sameLevelIdx = this.headings
+        .filter(h => h.level === heading.level)
+        .indexOf(heading);
+      if (sameLevelIdx >= 0 && allDomHeadings[sameLevelIdx]) {
+        targetEl = allDomHeadings[sameLevelIdx];
       }
+    }
+
+    // 3. Final fallback: substring match
+    if (!targetEl) {
+      targetEl = allDomHeadings.find(el => this.normalizeForMatch(el.textContent).includes(wanted)) || null;
     }
 
     if (targetEl) {

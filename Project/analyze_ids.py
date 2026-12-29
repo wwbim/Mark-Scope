@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
+"""Inspect Vditor Script/Style IDs and /dist/ paths (CWD-independent)."""
+import pathlib
 import re
 
-with open('Project/libs/vditor/index.js', 'r', encoding='utf-8') as f:
-    content = f.read()
+PROJECT_DIR = pathlib.Path(__file__).resolve().parent
+target = PROJECT_DIR / "libs" / "vditor" / "index.js"
+if not target.exists():
+    target = PROJECT_DIR / "libs" / "vditor" / "index.min.js"
 
-# Search for any string ending in 'Script' or 'Style' or matching dist/js
+content = target.read_text(encoding="utf-8", errors="ignore")
 matches = re.findall(r'[\'"]([a-zA-Z0-9_-]*(?:Script|Style)[a-zA-Z0-9_-]*)[\'"]', content)
+print(f"Scanning: {target}")
 print("Matches with Script/Style in name:")
 for m in sorted(set(matches)):
     print(" -", m)

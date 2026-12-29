@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#12151b">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta http-equiv="refresh" content="0; url=Deliverables/MarkScope.html">
@@ -15,7 +15,7 @@
     body {
       margin: 0;
       padding: 0;
-      background-color: #0f172a;
+      background-color: #12151b;
       color: #94a3b8;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       display: flex;
@@ -37,6 +37,11 @@
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .spinner {
+        animation: none;
+      }
+    }
     a {
       color: #38bdf8;
       text-decoration: none;
@@ -48,7 +53,9 @@
   </style>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('./sw.js').catch(function(){});
+      navigator.serviceWorker.register('./sw.js').catch(function(err){
+        console.warn('[MarkScope] SW registration skipped:', err);
+      });
     }
     window.location.replace("Deliverables/MarkScope.html");
   </script>

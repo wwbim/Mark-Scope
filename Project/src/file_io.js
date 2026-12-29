@@ -55,16 +55,30 @@ class FileIO {
     const input = document.getElementById('file-picker-input');
     if (!input) return;
     input.addEventListener('change', async (e) => {
-      const file = e.target.files[0];
+      const file = e.target.files && e.target.files[0];
       if (!file) return;
-      const text = await file.text();
-      this.fileHandle = null; // Legacy input has no write handle
-      this.app.loadDocument(text, file.name);
-      this.app.showToast(`已成功打开文件：${file.name}`, 'success');
+      try {
+        if (file.size > 5 * 1024 * 1024) {
+          this.app.showToast(`文件较大 (${(file.size / 1024 / 1024).toFixed(1)} MB)，正在加载...`, 'info');
+        }
+        const text = await file.text();
+        this.fileHandle = null; // Legacy input has no write handle
+        this.app.loadDocument(text, file.name);
+        this.app.showToast(`已成功打开文件：${file.name}`, 'success');
+      } catch (err) {
+        console.error('[MarkScope] Error reading selected file:', err);
+        if (this.app.recordDiagnosticError) this.app.recordDiagnosticError('fileInputRead', err);
+        this.app.showToast(`读取文件失败：${err.message || err}`, 'error');
+      }
     });
   }
 
-  // Global drag & drop handler with capture phase interception
+  hasDraggedFiles(e) {
+    const types = e.dataTransfer && e.dataTransfer.types;
+    return !!(types && Array.from(types).includes('Files'));
+  }
+
+  // Global drag & drop handler with capture phase interception (Files only)
   bindDropZone() {
     const overlay = document.getElementById('drag-drop-overlay');
     let dragCounter = 0;
@@ -75,12 +89,14 @@ class FileIO {
     };
 
     window.addEventListener('dragenter', (e) => {
+      if (!this.hasDraggedFiles(e)) return;
       e.preventDefault();
       dragCounter++;
       if (overlay) overlay.style.display = 'flex';
     }, true);
 
     window.addEventListener('dragover', (e) => {
+      if (!this.hasDraggedFiles(e)) return;
       e.preventDefault();
       if (e.dataTransfer) {
         e.dataTransfer.dropEffect = 'copy';
@@ -91,6 +107,7 @@ class FileIO {
     }, true);
 
     window.addEventListener('dragleave', (e) => {
+      if (!this.hasDraggedFiles(e)) return;
       e.preventDefault();
       dragCounter--;
       if (dragCounter <= 0 || !e.relatedTarget) {
@@ -99,6 +116,7 @@ class FileIO {
     }, true);
 
     window.addEventListener('drop', async (e) => {
+      if (!this.hasDraggedFiles(e)) return;
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
@@ -108,13 +126,17 @@ class FileIO {
       if (files && files.length > 0) {
         const file = files[0];
         try {
+          if (file.size > 5 * 1024 * 1024) {
+            this.app.showToast(`文件较大 (${(file.size / 1024 / 1024).toFixed(1)} MB)，正在加载...`, 'info');
+          }
           const text = await file.text();
           this.fileHandle = null;
           this.app.loadDocument(text, file.name);
           this.app.showToast(`已拖拽打开文件：${file.name}`, 'success');
         } catch (err) {
           console.error('[MarkScope] Error reading dropped file:', err);
-          this.app.showToast(`读取拖入文件失败: ${err.message}`, 'error');
+          if (this.app.recordDiagnosticError) this.app.recordDiagnosticError('fileDropRead', err);
+          this.app.showToast(`读取拖入文件失败: ${err.message || err}`, 'error');
         }
       }
     }, true);
@@ -138,7 +160,10 @@ class FileIO {
         this.app.showToast(`已保存到磁盘：${this.app.currentFileName}`, 'success');
         return;
       } catch (err) {
+        if (err && err.name === 'AbortError') return;
         console.warn('[MarkScope] In-place write failed, switching to Save As:', err);
+        if (this.app.recordDiagnosticError) this.app.recordDiagnosticError('inPlaceSave', err);
+        this.app.showToast('原地覆写失败（可能无权限或被占用），已切换为另存为', 'error');
       }
     }
     // If no existing handle or write failed, trigger Save As
@@ -178,7 +203,7 @@ class FileIO {
     // Fallback: Safe Blob download
     this.downloadBlob(content, fileName, 'text/markdown;charset=utf-8');
     this.app.draftManager.markClean(content);
-    this.app.showToast(`已下载文件：${fileName}`, 'success');
+    this.app.showToast(`已通过浏览器下载保存：${fileName}（当前环境不支持原地覆写）`, 'success');
   }
 
   // Trigger standard browser download
@@ -191,22 +216,79 @@ class FileIO {
     document.body.appendChild(a);
     a.click();
     setTimeout(() => {
-      document.body.removeChild(a);
+      a.remove();
       URL.revokeObjectURL(url);
-    }, 150);
+    }, 5000);
+  }
+
+  dispose() {
+    this.fileHandle = null;
+  }
+
+  escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  sanitizeExportHtml(rawHtml) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(String(rawHtml || ''), 'text/html');
+
+    // Remove dangerous executable or embedding elements
+    const forbiddenSelectors = 'script, iframe, object, embed, applet, base, meta, link, form, template, style, foreignobject';
+    doc.body.querySelectorAll(forbiddenSelectors).forEach(el => el.remove());
+
+    const urlAttrs = new Set(['href', 'src', 'xlink:href', 'action', 'poster', 'data']);
+    const safeDataImg = /^data:image\/(png|jpeg|jpg|gif|webp|avif);base64,/i;
+
+    doc.body.querySelectorAll('*').forEach(el => {
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction') {
+          el.removeAttribute(attr.name);
+          continue;
+        }
+        if (urlAttrs.has(name)) {
+          const normalized = (attr.value || '').replace(/[\u0000-\u001f\u007f\s]+/g, '').toLowerCase();
+          if (normalized.startsWith('javascript:') || normalized.startsWith('vbscript:')) {
+            el.removeAttribute(attr.name);
+          } else if (normalized.startsWith('data:') && !safeDataImg.test(normalized)) {
+            el.removeAttribute(attr.name);
+          } else if (name === 'src' && (normalized.startsWith('http:') || normalized.startsWith('https:'))) {
+            // Match strict offline CSP (img-src 'self' data: blob:)
+            el.removeAttribute(attr.name);
+          }
+        }
+      }
+    });
+
+    return doc.body.innerHTML;
   }
 
   // Export to standalone styled offline HTML report
   async exportHTML() {
-    this.app.showToast('正在生成独立 HTML 报告...', 'info');
-    let htmlBody = '';
-    try {
-      htmlBody = await this.app.vditor.getHTML();
-    } catch (e) {
-      htmlBody = '<p>' + this.app.getContent() + '</p>';
+    if (!this.app.vditor) {
+      this.app.showToast('导出 HTML 失败：编辑器尚未就绪', 'error');
+      return;
     }
 
-    const title = (this.app.currentFileName || 'Mark Scope 离线文档').replace(/\.md$/i, '');
+    this.app.showToast('正在生成独立 HTML 报告...', 'info');
+    let rawHtml = '';
+    try {
+      rawHtml = await this.app.vditor.getHTML();
+    } catch (e) {
+      console.error('[MarkScope] Export HTML failed:', e);
+      this.app.showToast('导出 HTML 失败：无法渲染文档内容', 'error');
+      return;
+    }
+
+    const htmlBody = this.sanitizeExportHtml(rawHtml);
+    const rawTitle = (this.app.currentFileName || 'Mark Scope 离线文档').replace(/\.md$/i, '');
+    const safeTitle = this.escapeHtml(rawTitle);
     const isDark = document.body.classList.contains('theme-dark');
     const bgCol = isDark ? '#1a1e24' : '#ffffff';
     const textCol = isDark ? '#e2e8f0' : '#1e293b';
@@ -217,7 +299,8 @@ class FileIO {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title}</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
+  <title>${safeTitle}</title>
   <style>
     body {
       background-color: ${bgCol};
@@ -279,8 +362,8 @@ class FileIO {
 </body>
 </html>`;
 
-    this.downloadBlob(standaloneHtml, `${title}.html`, 'text/html;charset=utf-8');
-    this.app.showToast(`HTML 导出完成：${title}.html`, 'success');
+    this.downloadBlob(standaloneHtml, `${rawTitle}.html`, 'text/html;charset=utf-8');
+    this.app.showToast(`HTML 导出完成：${rawTitle}.html`, 'success');
   }
 
   // Export to PDF via browser print

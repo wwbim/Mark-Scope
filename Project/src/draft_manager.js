@@ -1,6 +1,6 @@
 /**
  * Mark Scope - Draft & Crash Recovery Manager
- * Manages real-time localStorage snapshots, dirty-state tracking,
+ * Manages real-time localStorage snapshots, exact dirty-state tracking,
  * beforeunload protection, and crash-recovery banner notifications.
  */
 class DraftManager {
@@ -9,7 +9,9 @@ class DraftManager {
     this.storageKey = 'mark_scope_crash_draft_v1';
     this.isDirty = false;
     this.saveDebounceTimer = null;
-    this.lastSavedHash = '';
+    this.lastSavedContent = '';
+    this.storageAvailable = true;
+    this.storageWarned = false;
   }
 
   init() {
@@ -17,91 +19,128 @@ class DraftManager {
     this.checkForRecoverableDraft();
   }
 
-  // Calculate simple fast hash for dirty checking
-  hashString(str) {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      hash = ((hash << 5) - hash) + str.charCodeAt(i);
-      hash |= 0;
+  cancelPendingSave() {
+    if (this.saveDebounceTimer) {
+      clearTimeout(this.saveDebounceTimer);
+      this.saveDebounceTimer = null;
     }
-    return hash.toString();
   }
 
   // Triggered on every user input in the editor
   onContentChange(content) {
-    const currentHash = this.hashString(content);
-    const isNowDirty = (currentHash !== this.lastSavedHash);
-    
+    const text = typeof content === 'string' ? content : '';
+    const isNowDirty = (text !== this.lastSavedContent);
+
     if (this.isDirty !== isNowDirty) {
       this.isDirty = isNowDirty;
       this.updateDirtyUI();
     }
 
-    // Debounced draft snapshot to localStorage (300ms)
-    clearTimeout(this.saveDebounceTimer);
+    // Capture filename snapshot immediately to avoid race when switching documents
+    const snapshotFileName = this.app.currentFileName || '未命名文档.md';
+    this.cancelPendingSave();
     this.saveDebounceTimer = setTimeout(() => {
-      this.saveDraftSnapshot(content);
+      this.saveDebounceTimer = null;
+      this.saveDraftSnapshot(text, snapshotFileName);
     }, 300);
   }
 
   // Commit draft to localStorage
-  saveDraftSnapshot(content) {
+  saveDraftSnapshot(content, fileNameSnapshot = null) {
     try {
       const data = {
-        fileName: this.app.currentFileName || '未命名文档.md',
-        content: content,
+        fileName: fileNameSnapshot || this.app.currentFileName || '未命名文档.md',
+        content: typeof content === 'string' ? content : '',
         timestamp: Date.now(),
         isDirty: this.isDirty
       };
       localStorage.setItem(this.storageKey, JSON.stringify(data));
+      this.storageAvailable = true;
       if (this.app.statusbar) {
-        this.app.statusbar.updateDraftStatus(this.isDirty ? '草稿已缓存' : '已存盘');
+        this.app.statusbar.updateDraftStatus(this.isDirty ? '草稿已缓存' : '已存盘', this.isDirty, true);
       }
     } catch (e) {
+      this.storageAvailable = false;
       console.warn('[MarkScope] Draft storage quota exceeded or unavailable:', e);
+      if (this.app.recordDiagnosticError) {
+        this.app.recordDiagnosticError('draftStorage', e);
+      }
+      if (this.app.statusbar) {
+        this.app.statusbar.updateDraftStatus('草稿缓存不可用', this.isDirty, false);
+      }
+      if (!this.storageWarned) {
+        this.storageWarned = true;
+        this.app.showToast('⚠️ 本地草稿缓存不可用或已超出配额，请及时按 Ctrl+S 存盘', 'error');
+      }
+    }
+  }
+
+  // Immediately flush any pending debounced draft snapshot
+  flushDraft(content) {
+    this.cancelPendingSave();
+    const text = typeof content === 'string' ? content : this.app.getContent();
+    const isNowDirty = (text !== this.lastSavedContent);
+    if (this.isDirty !== isNowDirty) {
+      this.isDirty = isNowDirty;
+      this.updateDirtyUI();
+    }
+    if (isNowDirty) {
+      this.saveDraftSnapshot(text, this.app.currentFileName || '未命名文档.md');
     }
   }
 
   // Mark content as committed to disk/file
-  markClean(content) {
-    this.lastSavedHash = this.hashString(content);
+  markClean(content, recordSaveTime = true) {
+    this.cancelPendingSave();
+    const text = typeof content === 'string' ? content : '';
+    this.lastSavedContent = text;
     this.isDirty = false;
-    this.updateDirtyUI();
-    this.saveDraftSnapshot(content);
+    this.updateDirtyUI(recordSaveTime);
+    this.saveDraftSnapshot(text, this.app.currentFileName || '未命名文档.md');
   }
 
-  updateDirtyUI() {
+  updateDirtyUI(recordSaveTime = false) {
     const dirtyBadge = document.getElementById('file-dirty-indicator');
     if (dirtyBadge) {
       dirtyBadge.style.display = this.isDirty ? 'inline-block' : 'none';
     }
     const saveBtn = document.getElementById('btn-save-file');
     if (saveBtn) {
-      if (this.isDirty) {
-        saveBtn.classList.add('btn-highlight-save');
-      } else {
-        saveBtn.classList.remove('btn-highlight-save');
-      }
+      saveBtn.classList.toggle('btn-highlight-save', this.isDirty);
     }
     if (this.app.statusbar) {
-      this.app.statusbar.updateDirtyState(this.isDirty);
+      this.app.statusbar.updateDirtyState(this.isDirty, recordSaveTime);
     }
   }
 
-  // Check if a crash draft exists on startup
+  // Check if a crash draft exists on startup (with strict type validation)
   checkForRecoverableDraft() {
     try {
       const raw = localStorage.getItem(this.storageKey);
       if (!raw) return;
       const data = JSON.parse(raw);
-      
-      // If the draft has content and was dirty before termination
-      if (data && data.content && data.content.trim().length > 0 && data.isDirty) {
-        const timeAgo = this.formatTimeAgo(data.timestamp);
-        this.showRecoveryBanner(data.fileName, timeAgo, data.content);
+
+      if (
+        data &&
+        typeof data === 'object' &&
+        typeof data.content === 'string' &&
+        data.content.trim().length > 0 &&
+        data.isDirty === true
+      ) {
+        const safeFileName = (typeof data.fileName === 'string' && data.fileName.trim())
+          ? data.fileName
+          : '未命名文档.md';
+        const safeTimestamp = (typeof data.timestamp === 'number' && Number.isFinite(data.timestamp))
+          ? data.timestamp
+          : 0;
+        const timeAgo = this.formatTimeAgo(safeTimestamp);
+        this.showRecoveryBanner(safeFileName, timeAgo, data.content);
       }
     } catch (e) {
       console.warn('[MarkScope] Failed to inspect crash draft:', e);
+      if (this.app.recordDiagnosticError) {
+        this.app.recordDiagnosticError('draftInspect', e);
+      }
     }
   }
 
@@ -141,12 +180,17 @@ class DraftManager {
   clearDraftSnapshot() {
     try {
       localStorage.removeItem(this.storageKey);
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[MarkScope] Failed to clear draft snapshot:', e);
+      if (this.app.recordDiagnosticError) {
+        this.app.recordDiagnosticError('draftClear', e);
+      }
+    }
   }
 
   formatTimeAgo(timestamp) {
     if (!timestamp) return '不久前';
-    const diff = Math.floor((Date.now() - timestamp) / 1000);
+    const diff = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
     if (diff < 60) return `${diff}秒前`;
     if (diff < 3600) return `${Math.floor(diff / 60)}分钟前`;
     if (diff < 86400) return `${Math.floor(diff / 3600)}小时前`;

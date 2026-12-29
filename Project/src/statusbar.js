@@ -12,12 +12,13 @@ class StatusbarManager {
   constructor(app) {
     this.app = app;
     this.updateDebounceTimer = null;
-    this.lastSavedDate = new Date();
+    this.lastSavedDate = null;
   }
 
   init() {
     this.updateMetrics('');
-    this.updateLastSavedTime(new Date());
+    const savedEl = document.getElementById('stat-val-last-saved');
+    if (savedEl) savedEl.textContent = '-';
   }
 
   onContentChange(content, immediate = false) {
@@ -96,7 +97,7 @@ class StatusbarManager {
     modeEl.textContent = modeNames[mode] || mode.toUpperCase();
   }
 
-  updateDirtyState(isDirty) {
+  updateDirtyState(isDirty, recordSaveTime = false) {
     const saveStatusEl = document.getElementById('stat-save-status');
     if (!saveStatusEl) return;
     if (isDirty) {
@@ -105,13 +106,24 @@ class StatusbarManager {
     } else {
       saveStatusEl.textContent = '✓ 已存盘';
       saveStatusEl.className = 'status-item status-clean';
-      this.updateLastSavedTime(new Date());
+      if (recordSaveTime) {
+        this.updateLastSavedTime(new Date());
+      }
     }
   }
 
-  updateDraftStatus(text) {
+  updateDraftStatus(text, isDirty = false, storageOk = true) {
     const saveStatusEl = document.getElementById('stat-save-status');
     if (!saveStatusEl) return;
-    saveStatusEl.textContent = text;
+    if (!storageOk) {
+      saveStatusEl.textContent = `⚠ ${isDirty ? '未保存' : '已存盘'}（${text}）`;
+      saveStatusEl.className = 'status-item status-dirty';
+    } else if (isDirty) {
+      saveStatusEl.textContent = `● 未保存（${text}）`;
+      saveStatusEl.className = 'status-item status-dirty';
+    } else {
+      saveStatusEl.textContent = '✓ 已存盘';
+      saveStatusEl.className = 'status-item status-clean';
+    }
   }
 }

@@ -13,6 +13,8 @@ class TableManager {
     this.currentHoveredTable = null;
     this.debounceTimer = null;
     this.hidePillTimer = null;
+    this.observer = null;
+    this.isEnhancing = false;
   }
 
   init() {
@@ -29,11 +31,11 @@ class TableManager {
     pill.id = 'ms-table-floating-pill';
     pill.className = 'ms-table-floating-pill';
     pill.innerHTML = `
-      <button class="ms-pill-btn btn-pill-breakout" title="让此表格向两侧展开至视口全宽 / 恢复正文宽">
-        <span class="icon">⛶</span> <span class="label">表格全宽</span>
+      <button type="button" class="ms-pill-btn btn-pill-breakout" data-tooltip="让此表格向两侧展开至视口全宽 / 恢复正文宽" aria-label="切换表格全宽">
+        <span class="icon" aria-hidden="true">⛶</span> <span class="label">表格全宽</span>
       </button>
-      <button class="ms-pill-btn btn-pill-balance" title="重新智能平衡列宽与行高（亦可双击列分割线重置）">
-        <span class="icon">⚖️</span> <span class="label">智能平衡</span>
+      <button type="button" class="ms-pill-btn btn-pill-balance" data-tooltip="重新智能平衡列宽与行高（亦可双击列分割线重置）" aria-label="重新智能平衡表格列宽">
+        <span class="icon" aria-hidden="true">⚖️</span> <span class="label">智能平衡</span>
       </button>
     `;
 
@@ -72,35 +74,56 @@ class TableManager {
     });
   }
 
-  // Observe editor for table DOM updates
+  // Observe editor for table DOM updates (guarded against self-triggered loops)
   observeEditorTables() {
     const container = document.getElementById('vditor-container');
     if (!container) return;
 
     this.enhanceAllTables();
 
-    const observer = new MutationObserver(() => {
+    if (this.observer) {
+      this.observer.disconnect();
+    }
+
+    this.observer = new MutationObserver(() => {
+      if (this.isEnhancing || this.resizingData) return;
       clearTimeout(this.debounceTimer);
       this.debounceTimer = setTimeout(() => {
         this.enhanceAllTables();
       }, 150);
     });
 
-    observer.observe(container, {
+    this.observer.observe(container, {
       childList: true,
       subtree: true
     });
   }
 
+  destroy() {
+    if (this.observer) {
+      this.observer.disconnect();
+      this.observer = null;
+    }
+    clearTimeout(this.debounceTimer);
+    clearTimeout(this.hidePillTimer);
+    this.resizingData = null;
+    document.body.classList.remove('ms-resizing-col');
+  }
+
   // Enhance all tables in the editor
   enhanceAllTables() {
     const container = document.getElementById('vditor-container');
-    if (!container) return;
+    if (!container || this.isEnhancing) return;
 
-    const tables = container.querySelectorAll('table');
-    tables.forEach(table => {
-      this.enhanceSingleTable(table);
-    });
+    this.isEnhancing = true;
+    try {
+      const tables = container.querySelectorAll('table');
+      tables.forEach(table => {
+        this.enhanceSingleTable(table);
+      });
+    } finally {
+      this.isEnhancing = false;
+    }
   }
 
   enhanceSingleTable(table) {
@@ -158,12 +181,13 @@ class TableManager {
     // Calculate dynamic negative margin based on parent reset padding
     const reset = table.closest('.vditor-reset');
     if (reset) {
-      const pad = parseInt(window.getComputedStyle(reset).paddingLeft) || 90;
-      if (isFull && pad > 20) {
-        table.style.marginLeft = `-${pad - 16}px`;
-        table.style.marginRight = `-${pad - 16}px`;
-        table.style.width = `calc(100% + ${(pad - 16) * 2}px)`;
-        table.style.maxWidth = `calc(100% + ${(pad - 16) * 2}px)`;
+      const pad = parseInt(window.getComputedStyle(reset).paddingLeft, 10) || 0;
+      const expand = Math.max(0, pad - 16);
+      if (isFull && expand > 4) {
+        table.style.marginLeft = `-${expand}px`;
+        table.style.marginRight = `-${expand}px`;
+        table.style.width = `calc(100% + ${expand * 2}px)`;
+        table.style.maxWidth = `calc(100% + ${expand * 2}px)`;
       } else {
         table.style.marginLeft = '';
         table.style.marginRight = '';
@@ -184,6 +208,12 @@ class TableManager {
 
     const rows = Array.from(table.rows);
     if (rows.length === 0) return;
+
+    // Skip auto-balancing for tables with merged cells (colspan / rowspan)
+    const hasMergedCells = rows.some(row =>
+      Array.from(row.cells).some(cell => cell.colSpan > 1 || cell.rowSpan > 1)
+    );
+    if (hasMergedCells) return;
 
     const headerCells = Array.from(rows[0].cells);
     const colCount = headerCells.length;
@@ -225,16 +255,43 @@ class TableManager {
       return headerBase + contentFactor;
     });
 
-    const sumWeights = rawWeights.reduce((a, b) => a + b, 0);
-    const minColPct = Math.max(10, Math.floor(100 / (colCount * 2.6)));
+    const sumWeights = rawWeights.reduce((a, b) => a + b, 0) || 1;
+    const minColPct = Math.max(4, Math.min(10, Math.floor(100 / (colCount * 1.8))));
 
     let colPcts = rawWeights.map(w => Math.max(minColPct, Math.round((w / sumWeights) * 100)));
     let sumPcts = colPcts.reduce((a, b) => a + b, 0);
 
-    // Normalize exact sum to 100%
-    if (sumPcts !== 100) {
-      const diff = 100 - sumPcts;
-      colPcts[colPcts.length - 1] += diff;
+    // Normalize exact sum to 100% without driving any column <= 0%
+    if (sumPcts > 100) {
+      let excess = sumPcts - 100;
+      const order = colPcts
+        .map((v, i) => ({ v, i }))
+        .sort((a, b) => b.v - a.v);
+      let guard = 0;
+      while (excess > 0 && guard < 500) {
+        guard++;
+        let reduced = false;
+        for (const item of order) {
+          if (excess <= 0) break;
+          if (colPcts[item.i] > minColPct) {
+            colPcts[item.i] -= 1;
+            excess -= 1;
+            reduced = true;
+          }
+        }
+        if (!reduced) {
+          // Last-resort clamp so every column stays strictly positive
+          for (const item of order) {
+            if (excess <= 0) break;
+            if (colPcts[item.i] > 1) {
+              colPcts[item.i] -= 1;
+              excess -= 1;
+            }
+          }
+        }
+      }
+    } else if (sumPcts < 100) {
+      colPcts[colPcts.length - 1] += (100 - sumPcts);
     }
 
     // Apply via <colgroup> for 100% strict W3C table column width compliance
@@ -269,13 +326,18 @@ class TableManager {
       th.style.position = 'relative';
       th.style.overflow = 'visible';
 
-      if (idx === colCount - 1) return; // Last column doesn't need right-edge handle
+      if (idx === colCount - 1) {
+        const staleHandle = th.querySelector('.ms-col-resizer');
+        if (staleHandle) staleHandle.remove();
+        return; // Last column doesn't need right-edge handle
+      }
 
       let handle = th.querySelector('.ms-col-resizer');
       if (!handle) {
         handle = document.createElement('div');
         handle.className = 'ms-col-resizer';
-        handle.title = '拖拽调节列宽（双击重置为最佳平衡列宽）';
+        handle.setAttribute('data-tooltip', '拖拽调节列宽（双击重置为最佳平衡列宽）');
+        handle.setAttribute('aria-label', '拖拽调节列宽');
         th.appendChild(handle);
 
         handle.addEventListener('mousedown', (e) => {
@@ -296,13 +358,17 @@ class TableManager {
   }
 
   startColumnResize(e, table, colIndex) {
+    if (!table || !table.isConnected) return;
+    const tableWidth = table.offsetWidth;
+    if (!tableWidth || tableWidth <= 0) return;
+
     const colgroup = table.querySelector('colgroup');
     const cols = colgroup ? Array.from(colgroup.querySelectorAll('col')) : [];
-    const tableWidth = table.offsetWidth;
     const ths = Array.from(table.rows[0].cells);
+    if (!ths[colIndex] || !ths[colIndex + 1]) return;
 
     const w1 = ths[colIndex].offsetWidth;
-    const w2 = ths[colIndex + 1] ? ths[colIndex + 1].offsetWidth : 0;
+    const w2 = ths[colIndex + 1].offsetWidth;
 
     this.resizingData = {
       table,
@@ -318,20 +384,32 @@ class TableManager {
     document.body.classList.add('ms-resizing-col');
   }
 
+  stopColumnResize() {
+    if (this.resizingData) {
+      document.body.classList.remove('ms-resizing-col');
+      this.resizingData = null;
+    }
+  }
+
   bindGlobalEvents() {
     window.addEventListener('mousemove', (e) => {
       if (!this.resizingData) return;
-      e.preventDefault();
 
       const { table, cols, ths, colIndex, startX, startW1, startW2, tableWidth } = this.resizingData;
+      if (!table || !table.isConnected || !tableWidth || tableWidth <= 0) {
+        this.stopColumnResize();
+        return;
+      }
+
+      e.preventDefault();
       const deltaX = e.clientX - startX;
 
       const minPx = 45;
       let newW1 = Math.max(minPx, startW1 + deltaX);
       let newW2 = Math.max(minPx, startW2 - deltaX);
 
-      if (newW1 === minPx) newW2 = (startW1 + startW2) - minPx;
-      if (newW2 === minPx) newW1 = (startW1 + startW2) - minPx;
+      if (newW1 === minPx) newW2 = Math.max(minPx, (startW1 + startW2) - minPx);
+      if (newW2 === minPx) newW1 = Math.max(minPx, (startW1 + startW2) - minPx);
 
       const pct1 = ((newW1 / tableWidth) * 100).toFixed(1);
       const pct2 = ((newW2 / tableWidth) * 100).toFixed(1);
@@ -340,17 +418,13 @@ class TableManager {
         cols[colIndex].style.width = `${pct1}%`;
         cols[colIndex + 1].style.width = `${pct2}%`;
       }
-      ths[colIndex].style.width = `${pct1}%`;
+      if (ths[colIndex]) ths[colIndex].style.width = `${pct1}%`;
       if (ths[colIndex + 1]) ths[colIndex + 1].style.width = `${pct2}%`;
 
       table.dataset.customColWidths = 'true';
     });
 
-    window.addEventListener('mouseup', () => {
-      if (this.resizingData) {
-        document.body.classList.remove('ms-resizing-col');
-        this.resizingData = null;
-      }
-    });
+    window.addEventListener('mouseup', () => this.stopColumnResize());
+    window.addEventListener('blur', () => this.stopColumnResize());
   }
 }

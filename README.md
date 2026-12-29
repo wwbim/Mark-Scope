@@ -57,8 +57,8 @@ On top of the Vditor foundation, **Mark Scope** underwent deep offline single-fi
 ### 1. 100% 离线单文件封装架构 / 100% Standalone Single-File Architecture
 - **痛点 / Pain Point**: 原版 Vditor 强依赖 CDN 异步加载 CSS、JS、代码高亮样式以及 KaTeX 数学字体文件，在无网络环境或内网隔离专网下无法正常运行。  
   Original Vditor strictly relies on runtime CDN requests for CSS, JS, code themes, and KaTeX fonts, rendering it non-functional in air-gapped or offline networks.
-- **改进 / Enhancement**: 将 Lute 引擎、Highlight.js、KaTeX 数学字体（所有 WOFF2 字体均转为 Base64 内联）、Mermaid 矢量引擎及全套 UI 样式全部融铸为单一 `MarkScope.html` 文件（~9MB），零网络请求、零外链依赖，双击即用。  
-  Engineered a custom compilation pipeline that inlines Lute, Highlight.js, KaTeX fonts (all WOFF2 binary fonts embedded as Base64), Mermaid, and custom CSS into a single self-contained `MarkScope.html` (~9MB), achieving zero network requests and true standalone offline capability.
+- **改进 / Enhancement**: 将 Lute 引擎、Highlight.js、KaTeX 数学字体（所有 WOFF2 字体均转为 Base64 内联）、Mermaid 矢量引擎及全套 UI 样式全部融铸为单一 `MarkScope.html` 文件（\~9MB），零网络请求、零外链依赖，双击即用。  
+  Engineered a custom compilation pipeline that inlines Lute, Highlight.js, KaTeX fonts (all WOFF2 binary fonts embedded as Base64), Mermaid, and custom CSS into a single self-contained `MarkScope.html` (\~9MB), achieving zero network requests and true standalone offline capability.
 
 ### 2. File System Access API 原生覆盖保存 / Native In-Place File Overwrite (Ctrl+S)
 - **痛点 / Pain Point**: 传统 Web 编辑器保存文件时只能唤起浏览器下载，重复保存会生成大量 `doc(1).md`、`doc(2).md` 冗余副本。  
@@ -96,21 +96,21 @@ On top of the Vditor foundation, **Mark Scope** underwent deep offline single-fi
 - **改进 / Enhancement**: 顶部工具栏提供一键【📏 全宽 / 适应版心】切换模式，一键消除版心居中宽度约束，充分利用大屏幕视口横向空间，并保留自适应内边距与大纲伸缩联动。  
   Added a dedicated toolbar toggle for 【📏 Full Width / Centered】, eliminating horizontal width constraints to maximize screen utilization on wide monitors with adaptive responsiveness.
 
-### 8. 实时层级大纲树与平滑定位 / Collapsible Hierarchical ToC Outline
-- **痛点 / Pain Point**: 原版缺少直观外挂式文档大纲导航，查阅长篇工程文档费时费力。  
-  Lacks a dedicated floating/docked hierarchical table of contents for navigating long engineering documents.
-- **改进 / Enhancement**: 原生集成左侧可折叠大纲抽屉，实时解析 H1-H6 标题层级，支持平滑滚动定位与视口当前阅读位置高亮同步，亦可一键收起释放编辑区。  
-  Integrated a collapsible left-hand ToC drawer that dynamically monitors H1-H6 heading levels, offering smooth scrolling jumps and active section highlighting.
+### 8. 右侧极简悬浮大纲与统计面板 / Floating Right-Hand Outline & Stats Widget
+- **痛点 / Pain Point**: 固定左侧栏会挤压正文空间，查阅长篇工程文档与实时查看字数指标不够直观。  
+  A fixed left sidebar consumes horizontal writing space when browsing long engineering documents and tracking metrics.
+- **改进 / Enhancement**: 右侧悬停式极简双级横线导航（Minimap）实时跟踪文档前两级标题并在滚动时单点高亮；悬停或 Pin 固定后展开毛玻璃面板，内置【Outline】6 级标题滑动过滤树与【Stats】行式实时统计（字数、句数、段数、字符数、最后保存时间）。  
+  A minimalist right-hand two-level dash minimap tracks top headings with real-time scroll sync. Hovering or pinning opens a decoupled frosted-acrylic panel featuring an 【Outline】 tree with a 6-level filter slider and a 【Stats】 tab (words, sentences, paragraphs, characters, last saved timestamp).
 
 ### 9. 沉浸式阅读模式 / Distraction-Free Reader Mode
 - **痛点 / Pain Point**: 仅查阅文档时，顶部繁多的编辑按钮与输入工具栏干扰专注力。  
   Dense editing toolbars and buttons distract focus when one simply wishes to read.
-- **改进 / Enhancement**: 一键开启纯净阅读模式，隐去全部操作控件、工具栏与光标闪烁，仅呈现优雅的排版内容，右下角附带极简悬浮退出胶囊。  
-  Introduced Reader Mode to hide all toolbars and editing controls, leaving only pristine rendered prose with an unobtrusive exit button in the corner.
+- **改进 / Enhancement**: 一键开启纯净阅读模式，隐去全部操作控件、工具栏与光标闪烁，保持 880px 对称居中黄金阅读版心，右下角附带极简悬浮退出胶囊（支持 `Esc` 退出）。  
+  Introduced Reader Mode to hide all editing controls and keep an 880px symmetrically centered reading column with an unobtrusive corner exit pill (`Esc` to exit).
 
-### 10. HUD 实时文档度量状态栏 / Live Document Statistics HUD
-- **改进 / Enhancement**: 底部 HUD 状态栏实时统计字符数、单词数、行数、预估阅读耗时、当前编辑模式（IR/所见即所得/分屏）以及已保存/未保存脏状态提示。  
-  A bottom HUD status bar delivers real-time word count, character count, line count, estimated reading duration, editing mode indicator, and disk clean/dirty badges.
+### 10. 精简 HUD 状态栏与运行诊断 / Streamlined HUD Statusbar & Diagnostics
+- **改进 / Enhancement**: 底部 HUD 状态栏实时显示存盘/草稿状态、编码标识（`UTF-8`）、当前编辑模式（IR/WYSIWYG/SV）以及构建细版本号（点击版本号即可打开只读「关于与诊断」浮层，查看运行协议、API 支持度、内联依赖版本及最近 20 条运行期错误并支持一键复制）。  
+  A streamlined bottom HUD shows disk clean/dirty status, encoding (`UTF-8`), active editing mode, and the build version button (click to open the read-only About & Diagnostics modal showing protocol, API capabilities, bundled library versions, recent runtime errors, and copyable JSON report).
 
 ### 11. PWA 渐进式应用安装与系统级文件关联 / PWA Standalone App & Desktop File Association
 - **痛点 / Pain Point**: 传统网页应用无法在无网络环境下完全自立运行，亦无法作为操作系统的默认文本编辑器直接双击打开本地文件。  
@@ -124,8 +124,10 @@ On top of the Vditor foundation, **Mark Scope** underwent deep offline single-fi
 
 | 快捷键 / Shortcut | 功能说明 / Description |
 | :--- | :--- |
-| `Ctrl + S` | **保存文件**（已绑定句柄直接静默覆盖磁盘文件） / **Save File** (silently overwrites bound file) |
-| `Ctrl + O` | **打开本地 Markdown 文件** / **Open Local Markdown File** |
+| `Ctrl + S` / `Cmd + S` | **保存文件**（支持 File System Access API 时直接静默覆盖磁盘文件，否则触发下载） / **Save File** (in-place overwrite when supported, download fallback otherwise) |
+| `Ctrl + Shift + S` / `Cmd + Shift + S` | **另存为...** / **Save As...** |
+| `Ctrl + O` / `Cmd + O` | **打开本地 Markdown 文件** / **Open Local Markdown File** |
+| `Esc` | **退出阅读模式 / 关闭诊断弹窗 / 收起导出菜单与拖拽遮罩** / **Exit Reader Mode / Close Diagnostics / Dismiss Menus & Drag Overlay** |
 | `Ctrl + Z` / `Ctrl + Y` | **撤销 / 重做** / **Undo / Redo** |
 | `Ctrl + B` | **粗体** / **Bold** |
 | `Ctrl + I` | **斜体** / **Italic** |
@@ -134,27 +136,53 @@ On top of the Vditor foundation, **Mark Scope** underwent deep offline single-fi
 
 ---
 
+## 🔒 离线零外联、存储边界与浏览器兼容性 / Offline CSP, Storage & Compatibility
+
+- **严格零外联 CSP**：主应用与导出的独立 HTML 均内置严格 Content Security Policy（`connect-src 'none'`、`img-src 'self' data: blob:`），彻底阻断运行时 CDN 拉取与不可信 `.md` 中的外部追踪图片；导出 HTML 额外执行 DOM 净化并禁止一切脚本执行。
+- **`file://` 存储边界**：直接双击打开本地 `MarkScope.html` 时，不同浏览器（尤其是隐私模式）对 `file://` 下 `localStorage` 的隔离与配额策略各异；当本地草稿缓存不可用或满额时，底栏会显示明确警示，请及时按 `Ctrl+S` 存盘。
+- **非 Chromium 浏览器兼容性**：Safari 与 Firefox 暂不支持 File System Access API 及 PWA `file_handlers`，打开与保存将自动降级为 `<input type="file">` 与浏览器下载保存（底栏与提示会明确告知）。
+- **第三方依赖版本与安全跟踪**：当前打包内嵌版本为 Vditor `3.11.3`、Lute（Go `go1.21.13` 构建）、Highlight.js `11.7.0`、KaTeX `0.16.9`、Mermaid `11.16.1` 与 Ant Design Icons；完整版权与许可文本见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+---
+
 ## 📂 项目目录结构 / Project Directory Structure
 
 ```
 Mark-Scope/
-├── index.html               # GitHub Pages 快速入口与 PWA 壳体 / GitHub Pages entry & PWA shell
-├── manifest.json            # PWA 应用配置清单与文件关联协议 / Web App Manifest & File Handlers
-├── sw.js                    # Service Worker 离线守护进程与资源缓存 / Offline Service Worker cache
-├── README.md                # 中英双语项目详尽说明文档 / Comprehensive bilingual documentation
-├── assets/                  # 高清应用图标与 Favicon / High-res app icons & favicon
-│   └── icons/               # 192px, 512px, SVG 矢量图标 / 192px, 512px, and vector SVG icons
-├── Deliverables/            # 正式发布交付目录 / Production Deliverables
-│   ├── MarkScope.html       # 100% 离线自包含单文件（核心主产物） / Standalone offline single-file HTML
-│   ├── index.html           # 镜像访问入口 / Mirror access entry
-│   ├── manifest.json        # 交付目录 PWA 镜像清单 / PWA manifest mirror
-│   ├── sw.js                # 交付目录 PWA 离线工作进程 / Service Worker mirror
-│   └── CHANGELOG.md         # 详细版本演进与工时统计档案 / Detailed version history & metrics
-└── Project/                 # 源码与离线打包构建工程 / Source code & build pipeline
-    ├── src/                 # 外壳 UI、控制器与智能表格模块 / Shell UI, controllers & table engine
-    ├── libs/                # 离线内联第三方库（Lute, KaTeX, Mermaid等） / Offline library sources
-    ├── build_mark_scope.py  # 单文件生成与字体 Base64 内嵌编译管线 / Offline build script
-    └── AI_INSTRUCTIONS.md   # AI 开发接力详尽指示档案 / AI engineering relay instructions
+├── index.html                  # GitHub Pages 根入口与 PWA 壳体
+├── manifest.json               # 根目录 PWA 应用清单与文件关联协议
+├── sw.js                       # 根目录 Service Worker（Network-First HTML + 同源静态缓存）
+├── README.md                   # 项目说明文档
+├── LICENSE                     # MIT 开源许可
+├── THIRD_PARTY_NOTICES.md      # 第三方开源组件版本与完整许可全文
+├── assets/                     # 高清应用图标与 Favicon
+│   └── icons/                  # 192px, 512px, SVG 矢量图标
+├── Deliverables/               # 正式发布交付目录
+│   ├── MarkScope.html          # 100% 离线自包含单文件（核心主产物）
+│   ├── MarkScope.html.sha256   # 单文件 SHA-256 完整性校验和
+│   ├── index.html              # 镜像访问入口
+│   ├── manifest.json           # 交付目录独立路径修正版 PWA 清单
+│   ├── sw.js                   # 交付目录独立路径修正版 Service Worker
+│   └── ChangeRelease.md        # 按日合并的对外发布变更记录（v1.YYMMDD）
+└── Project/                    # 源码与离线打包构建工程
+    ├── VERSION                 # 单一版本号源文件
+    ├── requirements-dev.txt    # 测试脚本开发依赖（websockets）
+    ├── src/                    # 外壳 UI、控制器、Fluent 2 样式与智能表格模块
+    │   ├── index.html          # 单文件模板与严格 CSP
+    │   ├── styles.css          # Fluent 2 语义 Token 与响应式样式表
+    │   ├── app.js              # 主协调器、离线 Vditor 契约、Mermaid 严格模式与诊断浮层
+    │   ├── draft_manager.js    # 草稿快照与崩溃恢复
+    │   ├── file_io.js          # 本地读写、拖拽、净化导出 HTML/PDF
+    │   ├── outline.js          # 右侧双级悬浮大纲与 6 级筛选
+    │   ├── statusbar.js        # 底部 HUD 与统计指标
+    │   └── table_manager.js    # 智能表格平衡、拖拽调宽与单表全宽
+    ├── libs/                   # 离线内联第三方库（Vditor, Lute, KaTeX, Mermaid 等）
+    ├── build_mark_scope.py     # 单文件生成、作用域 CSS 内联、安全转义与 PWA 校验管线
+    ├── download_vditor.py      # 带超时、SHA-256 校验与 Tar-Slip 防护的依赖拉取脚本
+    ├── publish_release.py      # 参数化 GitHub Release 发布脚本（支持 --dry-run）
+    ├── test_common.py          # 跨平台无头浏览器 CDP 共享测试夹具
+    ├── test_*.py               # 8 项无头浏览器自动化回归测试
+    └── AI_INSTRUCTIONS.md      # 历史立项档案与最新架构接力速查
 ```
 
 ---
@@ -164,5 +192,5 @@ Mark-Scope/
 本项目遵循 [MIT License](LICENSE) 开源许可协议。  
 This project is licensed under the [MIT License](LICENSE).
 
-本应用引用的第三方开源组件版权均归属于其各自原作者所有，详见【开源致敬与基础底座】一节中的许可声明与仓库链接。  
-Copyright of third-party open-source libraries incorporated belongs to their respective authors, as listed in the Attribution section.
+本应用随单文件再分发的第三方开源组件版权、修改说明及完整许可全文，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。  
+Copyright, modification notices, and full license texts for bundled third-party components are provided in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

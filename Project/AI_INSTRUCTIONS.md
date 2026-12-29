@@ -1,5 +1,17 @@
 # 🚀 Mark Scope - AI 开发助手立项与技术接力指南 / AI Engineering Blueprint
 
+> ⚠️ **历史立项归档说明（2026-12 更新）**：  
+> 下方正文保留为 2026-10-09 立项阶段的历史设计记录（部分目录与方案已演进，如原 `theme.js` / 左侧大纲 / Blob 虚拟化已废弃）。接力开发前请优先以本速查表及最新源码为准：
+>
+> | 维度 | 当前实现真相（2026-12） |
+> | :--- | :--- |
+> | **源码模块** | `Project/src/`：`index.html`, `styles.css`, `app.js`, `draft_manager.js`, `file_io.js`, `outline.js`, `statusbar.js`, `table_manager.js` |
+> | **离线零外联契约** | `Project/src/index.html` 内置严格 CSP（`connect-src 'none'`, `img-src 'self' data: blob:`）；内联 `lute.min.js`, `zh_CN.js`, `ant.js`, `highlight.min.js`, `third-languages.js`, `katex.min.js`, `mhchem.min.js`, `mermaid.min.js`, `index.min.js` 及作用域隔离的 Dark/Light `content-theme` 与 `highlight.js` CSS；`build_mark_scope.py` 自动剔除 KaTeX `.woff`/`.ttf` 回退并转义 `</script`、`<!--`、`</style` |
+> | **安全红线** | 禁止将不可信 `.md`/标题/文件名拼入 `innerHTML`；`exportHTML()` 须经 `escapeHtml()` + `sanitizeExportHtml()` + 无脚本 CSP；Mermaid 强制 `securityLevel: 'strict'` |
+> | **UI 与无障碍基线** | Fluent 2 语义 Token（`styles.css`）、解耦 `::before` 磨砂、Dark/Light 双向 WCAG 2.1 AA（`0` FAIL）、全局 `:focus-visible`、`:disabled`、共享 `#ms-fluent-tooltip`、`prefers-reduced-motion` 及 `<= 1100px` / `<= 768px` 断点 |
+> | **版本、PWA 与合规** | 单一版本源 `Project/VERSION`；构建输出 `.sha256` 并同步根目录与 `Deliverables/` 两套独立路径 `manifest.json`/`sw.js`；第三方许可全文见 `THIRD_PARTY_NOTICES.md` |
+> | **测试与诊断** | 公共 CDP 工具 `Project/test_common.py` + 8 项 `Project/test_*.py`；运行期点击底栏版本号打开只读「关于与诊断」浮层（内存环形错误日志 20 条） |
+>
 > 📌 **致后续接力的 AI 助手 (Dear Incoming AI Assistant)**：  
 > 当用户在新的对话中启动 **Mark Scope** 的开发时，**请首先通读本文档**。本文档记录了与用户深度对齐（通过 `/grill-me` 讨论确定）的核心技术决策、业务定位、架构选型与离线单文件实现路径。
 

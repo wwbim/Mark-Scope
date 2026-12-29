@@ -1,135 +1,193 @@
 # -*- coding: utf-8 -*-
-import subprocess
-import urllib.request
-import urllib.parse
+"""
+Parameterized GitHub Release Publisher for Mark Scope.
+- Prefers GITHUB_TOKEN / GH_TOKEN environment variables
+- Only falls back to `git credential fill` when --use-git-credential is passed explicitly
+- Supports --dry-run (zero network calls) and uploads MarkScope.html + .sha256 checksum
+"""
+import argparse
 import json
 import os
+import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 
-if hasattr(sys.stdout, 'reconfigure'):
-    sys.stdout.reconfigure(encoding='utf-8')
-if hasattr(sys.stderr, 'reconfigure'):
-    sys.stderr.reconfigure(encoding='utf-8')
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
-def get_github_token():
-    input_data = "protocol=https\nhost=github.com\n".encode("utf-8")
-    proc = subprocess.Popen(["git", "credential", "fill"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    out, err = proc.communicate(input_data)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(BASE_DIR)
+DELIVERABLES_DIR = os.path.join(ROOT_DIR, "Deliverables")
+VERSION_FILE = os.path.join(BASE_DIR, "VERSION")
+DEFAULT_REPO = "wwbim/Mark-Scope"
+
+
+def read_default_tag():
+    if os.path.exists(VERSION_FILE):
+        with open(VERSION_FILE, "r", encoding="utf-8") as f:
+            ver = f.read().strip()
+            if ver:
+                return ver
+    return "v1.0.0"
+
+
+def get_token(use_git_credential=False):
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        return token.strip()
+    if not use_git_credential:
+        return None
+    input_data = b"protocol=https\nhost=github.com\n"
+    proc = subprocess.Popen(
+        ["git", "credential", "fill"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    out, _ = proc.communicate(input_data, timeout=15)
+    if proc.returncode != 0:
+        return None
     for line in out.decode("utf-8", errors="ignore").splitlines():
         if line.startswith("password="):
             return line[len("password="):].strip()
     return None
 
-token = get_github_token()
-if not token:
-    print("❌ Error: Could not get GitHub token from git credential helper.")
-    sys.exit(1)
 
-repo = "wwbim/Mark-Scope"
-tag = "v1.2610130030"
-title = "Mark Scope v1.2610130030 - 100% 离线单文件 Markdown 编辑与阅读器"
-body = """## 📝 Mark Scope v1.2610130030 正式版发布
+def safe_error_summary(http_err):
+    try:
+        raw = http_err.read().decode("utf-8", errors="ignore")
+        parsed = json.loads(raw)
+        return parsed.get("message") or f"HTTP {http_err.code}"
+    except Exception:
+        return f"HTTP {http_err.code}"
 
-> 💾 **100% 离线自包含单文件（附件下载直接双击运行）**  
-> 🌐 **在线即刻体验 / GitHub Pages**: [https://wwbim.github.io/Mark-Scope/](https://wwbim.github.io/Mark-Scope/)  
-> 📦 **单文件在线直达**: [https://wwbim.github.io/Mark-Scope/Deliverables/MarkScope.html](https://wwbim.github.io/Mark-Scope/Deliverables/MarkScope.html)
 
----
+def build_default_body(tag):
+    return (
+        f"## Mark Scope {tag}\n\n"
+        f"- **Standalone Offline Single-File**: Download `MarkScope.html` and open directly in any modern browser.\n"
+        f"- **Integrity**: Verify with `MarkScope.html.sha256` if attached.\n"
+        f"- **Third-Party Notices**: See `THIRD_PARTY_NOTICES.md`.\n"
+    )
 
-### 🌟 核心特色与技术亮点 / Highlights
-1. **100% 离线单文件封装 (Standalone Single-File)**: 所有依赖（Lute、Highlight.js、KaTeX 数学字体、Mermaid、Ant 图标及样式）内嵌融铸为单一 `MarkScope.html`（~9MB），零网络请求、零外链依赖，双击即用。
-2. **File System Access API 原生覆盖保存 (Ctrl+S)**: 打开或保存后自动与本地原文件绑定，按下 `Ctrl+S` 静默覆盖保存原文件，彻底告别重复生成下载副本的烦恼。
-3. **毫秒级抗崩溃本地草稿容灾**: 内置 300ms 防抖本地持久化快照与 `beforeunload` 防误关拦截，意外关闭或断电重启后一键无损找回。
-4. **智能表格自适应平衡排版与全宽突破**: 消除原生横向滚动条，自动根据内容体量计算最佳列宽比例，支持列宽分割线自由拖拽与单表全宽突破。
-5. **浮动居中胶囊工具栏与全窗口物理居中标题**: 模式切换下沉至浮动岛，严格与正文版心居中对齐；标题栏文档名全窗口物理居中且防遮挡。
-6. **880px 对称舒适阅读模式与右侧极简大纲**: 纯净阅读视图黄金版心排版，配备右侧微质感光晕大纲横条（Minimap），支持滚动实时高亮与快速跳转。
-7. **PWA 渐进式应用安装与系统级文件关联**: 支持浏览器一键安装为独立桌面窗口，支持设为操作系统默认 `.md` 打开方式。
 
----
+def main():
+    parser = argparse.ArgumentParser(description="Publish a Mark Scope GitHub Release.")
+    parser.add_argument("--repo", default=DEFAULT_REPO, help=f"GitHub owner/repo (default: {DEFAULT_REPO})")
+    parser.add_argument("--tag", default=read_default_tag(), help="Release tag (default: Project/VERSION)")
+    parser.add_argument("--title", default=None, help="Release title")
+    parser.add_argument("--notes-file", default=None, help="Path to Markdown release notes file")
+    parser.add_argument("--timeout", type=int, default=60, help="HTTP timeout in seconds")
+    parser.add_argument("--dry-run", action="store_true", help="Print plan without making network requests")
+    parser.add_argument(
+        "--use-git-credential",
+        action="store_true",
+        help="Explicitly allow reading GitHub token from `git credential fill` if env vars are unset",
+    )
+    args = parser.parse_args()
 
-### 📦 资产下载 / Asset Download
-- **`MarkScope.html`**: 核心单文件可执行文件（直接下载并在任意浏览器双击打开即可离线使用）。
-"""
+    title = args.title or f"Mark Scope {args.tag} - 100% 离线单文件 Markdown 编辑与阅读器"
+    if args.notes_file:
+        with open(args.notes_file, "r", encoding="utf-8") as f:
+            body = f.read()
+    else:
+        body = build_default_body(args.tag)
 
-headers = {
-    "Authorization": f"Bearer {token}",
-    "Accept": "application/vnd.github.v3+json",
-    "User-Agent": "MarkScope-Release-Script"
-}
+    assets = []
+    main_html = os.path.join(DELIVERABLES_DIR, "MarkScope.html")
+    sha_file = os.path.join(DELIVERABLES_DIR, "MarkScope.html.sha256")
+    if os.path.exists(main_html):
+        assets.append((main_html, "MarkScope.html", "text/html", "Standalone Offline Viewer & Editor"))
+    else:
+        print(f"ERROR: Missing artifact {main_html}", file=sys.stderr)
+        sys.exit(1)
+    if os.path.exists(sha_file):
+        assets.append((sha_file, "MarkScope.html.sha256", "text/plain", "SHA-256 Checksum"))
 
-# 1. Create Release
-print(f"Creating GitHub release for {tag} on {repo}...")
-release_payload = json.dumps({
-    "tag_name": tag,
-    "target_commitish": "main",
-    "name": title,
-    "body": body,
-    "draft": False,
-    "prerelease": False
-}).encode("utf-8")
+    if args.dry_run:
+        print("[DRY RUN] Release plan (zero network calls made):")
+        print(f"  Repo  : {args.repo}")
+        print(f"  Tag   : {args.tag}")
+        print(f"  Title : {title}")
+        for path, name, ctype, _ in assets:
+            print(f"  Asset : {name} ({os.path.getsize(path):,} bytes, {ctype})")
+        return
 
-req = urllib.request.Request(
-    f"https://api.github.com/repos/{repo}/releases",
-    data=release_payload,
-    headers=headers,
-    method="POST"
-)
+    token = get_token(use_git_credential=args.use_git_credential)
+    if not token:
+        print(
+            "ERROR: No GitHub token available. Set GITHUB_TOKEN (or GH_TOKEN), "
+            "or explicitly pass --use-git-credential.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
-try:
-    with urllib.request.urlopen(req) as resp:
-        release_data = json.loads(resp.read().decode("utf-8"))
-except urllib.error.HTTPError as e:
-    err_body = e.read().decode("utf-8")
-    print(f"Release creation returned {e.code}: {err_body}")
-    # If release already exists, fetch it
-    req_get = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/tags/{tag}", headers=headers)
-    with urllib.request.urlopen(req_get) as resp:
-        release_data = json.loads(resp.read().decode("utf-8"))
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github.v3+json",
+        "User-Agent": "MarkScope-Release-Script",
+    }
 
-release_id = release_data["id"]
-upload_url_template = release_data["upload_url"] # e.g. "https://uploads.github.com/repos/wwbim/Mark-Scope/releases/123/assets{?name,label}"
-upload_base = upload_url_template.split("{")[0]
-html_url = release_data.get("html_url", "")
-print(f"✅ Release created/found: ID={release_id}, URL={html_url}")
+    release_payload = json.dumps({
+        "tag_name": args.tag,
+        "target_commitish": "main",
+        "name": title,
+        "body": body,
+        "draft": False,
+        "prerelease": False,
+    }).encode("utf-8")
 
-# 2. Upload MarkScope.html asset
-file_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "Deliverables", "MarkScope.html"))
-if not os.path.exists(file_path):
-    # fallback to local Deliverables
-    file_path = os.path.abspath("Deliverables/MarkScope.html")
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{args.repo}/releases",
+        data=release_payload,
+        headers=headers,
+        method="POST",
+    )
 
-print(f"Uploading standalone file: {file_path} ({os.path.getsize(file_path):,} bytes)...")
-with open(file_path, "rb") as f:
-    file_bytes = f.read()
+    try:
+        with urllib.request.urlopen(req, timeout=args.timeout) as resp:
+            release_data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(f"Release creation returned {e.code}: {safe_error_summary(e)}")
+        req_get = urllib.request.Request(
+            f"https://api.github.com/repos/{args.repo}/releases/tags/{urllib.parse.quote(args.tag)}",
+            headers=headers,
+        )
+        with urllib.request.urlopen(req_get, timeout=args.timeout) as resp:
+            release_data = json.loads(resp.read().decode("utf-8"))
 
-asset_name = "MarkScope.html"
-upload_url = f"{upload_base}?name={urllib.parse.quote(asset_name)}&label={urllib.parse.quote('MarkScope.html (Standalone Offline Viewer & Editor)')}"
+    existing_assets = {a.get("name") for a in release_data.get("assets", [])}
+    upload_base = release_data["upload_url"].split("{")[0]
+    html_url = release_data.get("html_url", "")
+    print(f"Release ready: ID={release_data['id']}, URL={html_url}")
 
-upload_headers = {
-    "Authorization": f"Bearer {token}",
-    "Accept": "application/vnd.github.v3+json",
-    "User-Agent": "MarkScope-Release-Script",
-    "Content-Type": "text/html",
-    "Content-Length": str(len(file_bytes))
-}
+    for path, asset_name, content_type, label in assets:
+        if asset_name in existing_assets:
+            print(f"SKIP: Asset '{asset_name}' already exists on release {args.tag}.")
+            continue
+        with open(path, "rb") as f:
+            file_bytes = f.read()
+        upload_url = f"{upload_base}?name={urllib.parse.quote(asset_name)}&label={urllib.parse.quote(label)}"
+        upload_headers = {
+            **headers,
+            "Content-Type": content_type,
+            "Content-Length": str(len(file_bytes)),
+        }
+        upload_req = urllib.request.Request(upload_url, data=file_bytes, headers=upload_headers, method="POST")
+        try:
+            with urllib.request.urlopen(upload_req, timeout=args.timeout) as resp:
+                asset_data = json.loads(resp.read().decode("utf-8"))
+                print(f"Uploaded: {asset_name} ({asset_data.get('size'):,} bytes)")
+        except urllib.error.HTTPError as e:
+            print(f"ERROR: Upload failed for {asset_name}: {safe_error_summary(e)}", file=sys.stderr)
+            sys.exit(1)
 
-upload_req = urllib.request.Request(
-    upload_url,
-    data=file_bytes,
-    headers=upload_headers,
-    method="POST"
-)
+    print(f"Done. Release URL: {html_url}")
 
-try:
-    with urllib.request.urlopen(upload_req) as resp:
-        asset_data = json.loads(resp.read().decode("utf-8"))
-        print(f"✅ Asset uploaded successfully!")
-        print(f"   Download URL: {asset_data.get('browser_download_url')}")
-        print(f"   Size: {asset_data.get('size'):,} bytes")
-except urllib.error.HTTPError as e:
-    err_body = e.read().decode("utf-8")
-    print(f"❌ Asset upload failed ({e.code}): {err_body}")
-    sys.exit(1)
 
-print("\n🎉 GitHub Release published successfully!")
-print(f"Release URL: {html_url}")
+if __name__ == "__main__":
+    main()

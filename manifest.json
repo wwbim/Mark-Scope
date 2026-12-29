@@ -2,6 +2,7 @@
   "name": "Mark Scope - 离线 Markdown 编辑与阅读器",
   "short_name": "Mark Scope",
   "description": "100% 离线单文件 Markdown 所见即所得编辑器与阅读器 / 100% Offline Standalone Markdown WYSIWYG Editor & Reader",
+  "id": "./",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
