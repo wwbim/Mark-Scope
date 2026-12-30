@@ -108,9 +108,12 @@ async def verify():
                     window.markScopeApp.loadDocument({json.dumps(md12)}, 'wide12.md');
                     await new Promise(r => setTimeout(r, 400));
                     const table = document.querySelector('table');
-                    const cols = Array.from(table.querySelectorAll('col')).map(c => parseFloat(c.style.width));
+                    const cols = Array.from(table.rows[0].cells).map(th => parseFloat(th.style.width));
+                    const hasColgroup = !!table.querySelector('colgroup');
+                    const md = window.markScopeApp.getContent();
+                    const preservesMd = md.includes('C1') && md.includes('C12') && md.includes('v12');
                     const sum = cols.reduce((a, b) => a + b, 0);
-                    return {{ count: cols.length, cols, minPct: Math.min(...cols), sum }};
+                    return {{ count: cols.length, cols, minPct: Math.min(...cols), sum, hasColgroup, preservesMd }};
                 }})()
                 """,
                 "awaitPromise": True,
@@ -121,6 +124,8 @@ async def verify():
             assert v4.get("count") == 12
             assert v4.get("minPct", 0) > 0, f"Found non-positive column width: {v4}"
             assert abs(v4.get("sum", 0) - 100) <= 0.1, f"Column widths do not sum to 100: {v4}"
+            assert v4.get("hasColgroup") is False, f"Unexpected <colgroup> inside editable table: {v4}"
+            assert v4.get("preservesMd") is True, f"Lute dropped 12-col table on getContent(): {v4}"
 
             snap = await send_cmd(ws, mid, "Page.captureScreenshot", {"format": "png"})
             img_b64 = snap.get("result", {}).get("data", "")

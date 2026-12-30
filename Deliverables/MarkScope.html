@@ -3147,10 +3147,10 @@ a:focus-visible,
 .editor-viewport {
   flex: 1;
   height: 100%;
+  min-height: 0;
   overflow: hidden;
   position: relative;
   background-color: var(--bg-primary);
-  transition: background-color var(--duration-slow) var(--ease-fluent);
 }
 
 .editor-viewport,
@@ -3162,7 +3162,25 @@ a:focus-visible,
 .vditor-reset {
   background-color: var(--bg-primary);
   border: none;
-  transition: background-color var(--duration-slow) var(--ease-fluent);
+}
+
+.vditor-content {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.vditor-ir,
+.vditor-wysiwyg,
+.vditor-sv {
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.vditor-ir .vditor-reset,
+.vditor-wysiwyg .vditor-reset {
+  height: 100% !important;
+  overflow-y: auto !important;
 }
 
 .editor-viewport:focus-within,
@@ -3182,9 +3200,11 @@ a:focus-visible,
   background-color: var(--bg-editor-focus) !important;
 }
 
-#vditor-container {
+#vditor-container,
+.vditor {
   border: none !important;
-  height: 100%;
+  height: 100% !important;
+  min-height: 0;
   background-color: transparent;
 }
 
@@ -3966,7 +3986,15 @@ body.ms-resizing-col * {
   .drag-overlay,
   .ms-table-floating-pill,
   .ms-fluent-tooltip,
-  .ms-diag-backdrop {
+  .ms-diag-backdrop,
+  .ms-col-resizer,
+  .vditor-ir__marker,
+  .vditor-ir__marker--pre,
+  .vditor-ir__marker--heading,
+  .vditor-ir__marker--bi,
+  .vditor-ir__marker--link,
+  .vditor-ir__node::before,
+  .vditor-wysiwyg__marker {
     display: none !important;
   }
 
@@ -3974,12 +4002,15 @@ body.ms-resizing-col * {
   html,
   .app-workspace,
   .editor-viewport,
+  #vditor-container,
   .vditor,
   .vditor-content,
   .vditor-ir,
   .vditor-wysiwyg,
   .vditor-sv,
-  .vditor-reset {
+  .vditor-reset,
+  .vditor-ir .vditor-reset,
+  .vditor-wysiwyg .vditor-reset {
     height: auto !important;
     max-width: 100% !important;
     margin: 0 !important;
@@ -3989,8 +4020,100 @@ body.ms-resizing-col * {
     color: #0f172a !important;
   }
 
+  .vditor-ir .vditor-reset,
+  .vditor-wysiwyg .vditor-reset,
   .vditor-reset {
     padding: 16px !important;
+  }
+
+  .vditor-reset p,
+  .vditor-reset li,
+  .vditor-reset h1,
+  .vditor-reset h2,
+  .vditor-reset h3,
+  .vditor-reset h4,
+  .vditor-reset h5,
+  .vditor-reset h6,
+  .vditor-reset strong,
+  .vditor-reset em,
+  .vditor-reset a,
+  .vditor-reset span,
+  .vditor-reset div {
+    color: #0f172a !important;
+    background-color: transparent !important;
+  }
+
+  .vditor-reset h1,
+  .vditor-reset h2,
+  .vditor-reset h3,
+  .vditor-reset h4,
+  .vditor-reset h5,
+  .vditor-reset h6 {
+    border-bottom-color: #cbd5e1;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .vditor-reset blockquote {
+    color: #334155 !important;
+    background: #f8fafc !important;
+    border-left: 4px solid #64748b;
+    padding: 8px 14px;
+    break-inside: avoid;
+  }
+
+  .vditor-reset pre:not(.vditor-ir__marker--pre),
+  .vditor-reset pre.vditor-ir__preview {
+    display: block !important;
+    width: 100%;
+    box-sizing: border-box;
+    color: #0f172a !important;
+    background: #f1f5f9 !important;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 12px 14px !important;
+    overflow: visible !important;
+    white-space: pre-wrap;
+    word-break: normal;
+    overflow-wrap: break-word;
+    break-inside: avoid;
+  }
+
+  .vditor-reset code {
+    color: #0f172a !important;
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1;
+  }
+
+  .vditor-reset pre code {
+    display: block !important;
+    background: transparent !important;
+    border: none;
+    padding: 0;
+    white-space: pre-wrap;
+    word-break: normal;
+  }
+
+  .vditor-reset table,
+  .vditor-reset thead,
+  .vditor-reset tbody,
+  .vditor-reset tr,
+  .vditor-reset th,
+  .vditor-reset td {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  .vditor-reset table th,
+  .vditor-reset table thead tr {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    font-weight: 600;
+  }
+
+  .vditor-reset table tr {
+    break-inside: avoid;
   }
 }
 
@@ -4146,7 +4269,7 @@ body.ms-resizing-col * {
     <div class="statusbar-right">
       <span id="stat-mode">即时渲染 (IR)</span>
       <span>|</span>
-      <button id="stat-app-version" type="button" class="status-version-btn" data-tooltip="查看版本、运行环境与诊断信息" aria-label="关于与诊断信息">Mark Scope v1.261229</button>
+      <button id="stat-app-version" type="button" class="status-version-btn" data-tooltip="查看版本、运行环境与诊断信息" aria-label="关于与诊断信息">Mark Scope v1.261230</button>
     </div>
   </footer>
 
@@ -13349,14 +13472,38 @@ class TableManager {
 
     const pill = this.floatingPill;
     pill.style.display = 'flex';
-    pill.style.top = `${Math.max(10, rect.top - 32)}px`;
-    pill.style.left = `${Math.max(10, rect.right - pill.offsetWidth - 8)}px`;
 
-    // Sync breakout button state
+    // Sync breakout button state before measuring pill width
     const breakoutBtn = pill.querySelector('.btn-pill-breakout');
     const isFull = table.classList.contains('table-breakout-full');
     breakoutBtn.querySelector('.label').textContent = isFull ? '适应正文' : '表格全宽';
     breakoutBtn.classList.toggle('active', isFull);
+
+    // Clamp pill below visible header & toolbar so it never occludes chrome
+    let minTop = 10;
+    const header = document.querySelector('.app-header');
+    if (header && getComputedStyle(header).display !== 'none') {
+      minTop = Math.max(minTop, Math.ceil(header.getBoundingClientRect().bottom) + 6);
+    }
+    const toolbar = document.querySelector('.vditor-toolbar');
+    if (toolbar && getComputedStyle(toolbar).display !== 'none') {
+      minTop = Math.max(minTop, Math.ceil(toolbar.getBoundingClientRect().bottom) + 6);
+    }
+
+    const pillH = pill.offsetHeight || 30;
+    const pillW = pill.offsetWidth || 180;
+    let top = rect.top - pillH - 4;
+    if (top < minTop) {
+      top = Math.min(Math.max(minTop, rect.top + 6), Math.max(minTop, rect.bottom - pillH - 6));
+    }
+    const maxTop = Math.max(minTop, window.innerHeight - pillH - 36);
+    top = Math.min(top, maxTop);
+
+    const maxLeft = Math.max(10, window.innerWidth - pillW - 12);
+    const left = Math.min(maxLeft, Math.max(10, rect.right - pillW - 8));
+
+    pill.style.top = `${Math.round(top)}px`;
+    pill.style.left = `${Math.round(left)}px`;
   }
 
   toggleTableBreakout(table, breakoutBtn) {
@@ -13480,23 +13627,17 @@ class TableManager {
       colPcts[colPcts.length - 1] += (100 - sumPcts);
     }
 
-    // Apply via <colgroup> for 100% strict W3C table column width compliance
-    let colgroup = table.querySelector('colgroup');
-    if (!colgroup) {
-      colgroup = document.createElement('colgroup');
-      table.insertBefore(colgroup, table.firstChild);
+    // Apply widths directly on header cells (table-layout: fixed).
+    // IMPORTANT: Never inject <colgroup> into Vditor's editable DOM — Lute HTML2Md
+    // drops the entire <table> when <colgroup> is present inside <table>!
+    const existingColgroup = table.querySelector('colgroup');
+    if (existingColgroup) {
+      existingColgroup.remove();
     }
-
-    colgroup.innerHTML = '';
-    colPcts.forEach((pct, idx) => {
-      const col = document.createElement('col');
-      col.style.width = `${pct}%`;
-      col.setAttribute('data-col-index', idx);
-      colgroup.appendChild(col);
-    });
 
     headerCells.forEach((th, idx) => {
       th.style.width = `${colPcts[idx]}%`;
+      th.setAttribute('data-col-index', idx);
     });
   }
 
@@ -13548,8 +13689,6 @@ class TableManager {
     const tableWidth = table.offsetWidth;
     if (!tableWidth || tableWidth <= 0) return;
 
-    const colgroup = table.querySelector('colgroup');
-    const cols = colgroup ? Array.from(colgroup.querySelectorAll('col')) : [];
     const ths = Array.from(table.rows[0].cells);
     if (!ths[colIndex] || !ths[colIndex + 1]) return;
 
@@ -13558,7 +13697,6 @@ class TableManager {
 
     this.resizingData = {
       table,
-      cols,
       ths,
       colIndex,
       startX: e.clientX,
@@ -13581,7 +13719,7 @@ class TableManager {
     window.addEventListener('mousemove', (e) => {
       if (!this.resizingData) return;
 
-      const { table, cols, ths, colIndex, startX, startW1, startW2, tableWidth } = this.resizingData;
+      const { table, ths, colIndex, startX, startW1, startW2, tableWidth } = this.resizingData;
       if (!table || !table.isConnected || !tableWidth || tableWidth <= 0) {
         this.stopColumnResize();
         return;
@@ -13600,10 +13738,6 @@ class TableManager {
       const pct1 = ((newW1 / tableWidth) * 100).toFixed(1);
       const pct2 = ((newW2 / tableWidth) * 100).toFixed(1);
 
-      if (cols.length > colIndex + 1) {
-        cols[colIndex].style.width = `${pct1}%`;
-        cols[colIndex + 1].style.width = `${pct2}%`;
-      }
       if (ths[colIndex]) ths[colIndex].style.width = `${pct1}%`;
       if (ths[colIndex + 1]) ths[colIndex + 1].style.width = `${pct2}%`;
 
@@ -13929,6 +14063,7 @@ class MarkScopeApp {
     return {
       value: value,
       mode: mode,
+      height: '100%',
       theme: this.currentTheme,
       cdn: './offline-vditor',
       i18n: window.VditorI18n,

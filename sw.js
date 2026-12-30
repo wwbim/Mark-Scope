@@ -3,7 +3,7 @@
  * 100% Offline App Shell Caching for PWA Installation
  */
 
-const CACHE_NAME = 'mark-scope-v1.261229-acc8ecb5';
+const CACHE_NAME = 'mark-scope-v1.261230-f8a11fcf';
 const APP_SHELL = [
   './',
   './index.html',

@@ -182,6 +182,7 @@ class MarkScopeApp {
     return {
       value: value,
       mode: mode,
+      height: '100%',
       theme: this.currentTheme,
       cdn: './offline-vditor',
       i18n: window.VditorI18n,

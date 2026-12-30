@@ -163,14 +163,38 @@ class TableManager {
 
     const pill = this.floatingPill;
     pill.style.display = 'flex';
-    pill.style.top = `${Math.max(10, rect.top - 32)}px`;
-    pill.style.left = `${Math.max(10, rect.right - pill.offsetWidth - 8)}px`;
 
-    // Sync breakout button state
+    // Sync breakout button state before measuring pill width
     const breakoutBtn = pill.querySelector('.btn-pill-breakout');
     const isFull = table.classList.contains('table-breakout-full');
     breakoutBtn.querySelector('.label').textContent = isFull ? '适应正文' : '表格全宽';
     breakoutBtn.classList.toggle('active', isFull);
+
+    // Clamp pill below visible header & toolbar so it never occludes chrome
+    let minTop = 10;
+    const header = document.querySelector('.app-header');
+    if (header && getComputedStyle(header).display !== 'none') {
+      minTop = Math.max(minTop, Math.ceil(header.getBoundingClientRect().bottom) + 6);
+    }
+    const toolbar = document.querySelector('.vditor-toolbar');
+    if (toolbar && getComputedStyle(toolbar).display !== 'none') {
+      minTop = Math.max(minTop, Math.ceil(toolbar.getBoundingClientRect().bottom) + 6);
+    }
+
+    const pillH = pill.offsetHeight || 30;
+    const pillW = pill.offsetWidth || 180;
+    let top = rect.top - pillH - 4;
+    if (top < minTop) {
+      top = Math.min(Math.max(minTop, rect.top + 6), Math.max(minTop, rect.bottom - pillH - 6));
+    }
+    const maxTop = Math.max(minTop, window.innerHeight - pillH - 36);
+    top = Math.min(top, maxTop);
+
+    const maxLeft = Math.max(10, window.innerWidth - pillW - 12);
+    const left = Math.min(maxLeft, Math.max(10, rect.right - pillW - 8));
+
+    pill.style.top = `${Math.round(top)}px`;
+    pill.style.left = `${Math.round(left)}px`;
   }
 
   toggleTableBreakout(table, breakoutBtn) {
@@ -294,23 +318,17 @@ class TableManager {
       colPcts[colPcts.length - 1] += (100 - sumPcts);
     }
 
-    // Apply via <colgroup> for 100% strict W3C table column width compliance
-    let colgroup = table.querySelector('colgroup');
-    if (!colgroup) {
-      colgroup = document.createElement('colgroup');
-      table.insertBefore(colgroup, table.firstChild);
+    // Apply widths directly on header cells (table-layout: fixed).
+    // IMPORTANT: Never inject <colgroup> into Vditor's editable DOM — Lute HTML2Md
+    // drops the entire <table> when <colgroup> is present inside <table>!
+    const existingColgroup = table.querySelector('colgroup');
+    if (existingColgroup) {
+      existingColgroup.remove();
     }
-
-    colgroup.innerHTML = '';
-    colPcts.forEach((pct, idx) => {
-      const col = document.createElement('col');
-      col.style.width = `${pct}%`;
-      col.setAttribute('data-col-index', idx);
-      colgroup.appendChild(col);
-    });
 
     headerCells.forEach((th, idx) => {
       th.style.width = `${colPcts[idx]}%`;
+      th.setAttribute('data-col-index', idx);
     });
   }
 
@@ -362,8 +380,6 @@ class TableManager {
     const tableWidth = table.offsetWidth;
     if (!tableWidth || tableWidth <= 0) return;
 
-    const colgroup = table.querySelector('colgroup');
-    const cols = colgroup ? Array.from(colgroup.querySelectorAll('col')) : [];
     const ths = Array.from(table.rows[0].cells);
     if (!ths[colIndex] || !ths[colIndex + 1]) return;
 
@@ -372,7 +388,6 @@ class TableManager {
 
     this.resizingData = {
       table,
-      cols,
       ths,
       colIndex,
       startX: e.clientX,
@@ -395,7 +410,7 @@ class TableManager {
     window.addEventListener('mousemove', (e) => {
       if (!this.resizingData) return;
 
-      const { table, cols, ths, colIndex, startX, startW1, startW2, tableWidth } = this.resizingData;
+      const { table, ths, colIndex, startX, startW1, startW2, tableWidth } = this.resizingData;
       if (!table || !table.isConnected || !tableWidth || tableWidth <= 0) {
         this.stopColumnResize();
         return;
@@ -414,10 +429,6 @@ class TableManager {
       const pct1 = ((newW1 / tableWidth) * 100).toFixed(1);
       const pct2 = ((newW2 / tableWidth) * 100).toFixed(1);
 
-      if (cols.length > colIndex + 1) {
-        cols[colIndex].style.width = `${pct1}%`;
-        cols[colIndex + 1].style.width = `${pct2}%`;
-      }
       if (ths[colIndex]) ths[colIndex].style.width = `${pct1}%`;
       if (ths[colIndex + 1]) ths[colIndex + 1].style.width = `${pct2}%`;
 

@@ -961,10 +961,10 @@ a:focus-visible,
 .editor-viewport {
   flex: 1;
   height: 100%;
+  min-height: 0;
   overflow: hidden;
   position: relative;
   background-color: var(--bg-primary);
-  transition: background-color var(--duration-slow) var(--ease-fluent);
 }
 
 .editor-viewport,
@@ -976,7 +976,25 @@ a:focus-visible,
 .vditor-reset {
   background-color: var(--bg-primary);
   border: none;
-  transition: background-color var(--duration-slow) var(--ease-fluent);
+}
+
+.vditor-content {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.vditor-ir,
+.vditor-wysiwyg,
+.vditor-sv {
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.vditor-ir .vditor-reset,
+.vditor-wysiwyg .vditor-reset {
+  height: 100% !important;
+  overflow-y: auto !important;
 }
 
 .editor-viewport:focus-within,
@@ -996,9 +1014,11 @@ a:focus-visible,
   background-color: var(--bg-editor-focus) !important;
 }
 
-#vditor-container {
+#vditor-container,
+.vditor {
   border: none !important;
-  height: 100%;
+  height: 100% !important;
+  min-height: 0;
   background-color: transparent;
 }
 
@@ -1780,7 +1800,15 @@ body.ms-resizing-col * {
   .drag-overlay,
   .ms-table-floating-pill,
   .ms-fluent-tooltip,
-  .ms-diag-backdrop {
+  .ms-diag-backdrop,
+  .ms-col-resizer,
+  .vditor-ir__marker,
+  .vditor-ir__marker--pre,
+  .vditor-ir__marker--heading,
+  .vditor-ir__marker--bi,
+  .vditor-ir__marker--link,
+  .vditor-ir__node::before,
+  .vditor-wysiwyg__marker {
     display: none !important;
   }
 
@@ -1788,12 +1816,15 @@ body.ms-resizing-col * {
   html,
   .app-workspace,
   .editor-viewport,
+  #vditor-container,
   .vditor,
   .vditor-content,
   .vditor-ir,
   .vditor-wysiwyg,
   .vditor-sv,
-  .vditor-reset {
+  .vditor-reset,
+  .vditor-ir .vditor-reset,
+  .vditor-wysiwyg .vditor-reset {
     height: auto !important;
     max-width: 100% !important;
     margin: 0 !important;
@@ -1803,7 +1834,99 @@ body.ms-resizing-col * {
     color: #0f172a !important;
   }
 
+  .vditor-ir .vditor-reset,
+  .vditor-wysiwyg .vditor-reset,
   .vditor-reset {
     padding: 16px !important;
+  }
+
+  .vditor-reset p,
+  .vditor-reset li,
+  .vditor-reset h1,
+  .vditor-reset h2,
+  .vditor-reset h3,
+  .vditor-reset h4,
+  .vditor-reset h5,
+  .vditor-reset h6,
+  .vditor-reset strong,
+  .vditor-reset em,
+  .vditor-reset a,
+  .vditor-reset span,
+  .vditor-reset div {
+    color: #0f172a !important;
+    background-color: transparent !important;
+  }
+
+  .vditor-reset h1,
+  .vditor-reset h2,
+  .vditor-reset h3,
+  .vditor-reset h4,
+  .vditor-reset h5,
+  .vditor-reset h6 {
+    border-bottom-color: #cbd5e1;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .vditor-reset blockquote {
+    color: #334155 !important;
+    background: #f8fafc !important;
+    border-left: 4px solid #64748b;
+    padding: 8px 14px;
+    break-inside: avoid;
+  }
+
+  .vditor-reset pre:not(.vditor-ir__marker--pre),
+  .vditor-reset pre.vditor-ir__preview {
+    display: block !important;
+    width: 100%;
+    box-sizing: border-box;
+    color: #0f172a !important;
+    background: #f1f5f9 !important;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 12px 14px !important;
+    overflow: visible !important;
+    white-space: pre-wrap;
+    word-break: normal;
+    overflow-wrap: break-word;
+    break-inside: avoid;
+  }
+
+  .vditor-reset code {
+    color: #0f172a !important;
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1;
+  }
+
+  .vditor-reset pre code {
+    display: block !important;
+    background: transparent !important;
+    border: none;
+    padding: 0;
+    white-space: pre-wrap;
+    word-break: normal;
+  }
+
+  .vditor-reset table,
+  .vditor-reset thead,
+  .vditor-reset tbody,
+  .vditor-reset tr,
+  .vditor-reset th,
+  .vditor-reset td {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  .vditor-reset table th,
+  .vditor-reset table thead tr {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    font-weight: 600;
+  }
+
+  .vditor-reset table tr {
+    break-inside: avoid;
   }
 }
